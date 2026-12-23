@@ -1,0 +1,14 @@
+{
+  "filter": "F01-monthly-payment",
+  "comparison": "before versus after",
+  "changes": [
+    {
+      "key": "mcp",
+      "before": "<ABSENT>",
+      "after": {
+        "min": 1000,
+        "max": 2000
+      }
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "capture_metadata": {
+    "filter": "F02-beds-baths",
+    "capture": "combined-bedrooms-1-bathrooms-1",
+    "captured_at_utc": "2026-12-23T06:08:47.626241+00:00",
+    "source": "User-provided Zillow URL",
+    "url": "https://www.zillow.com/homes/for_sale/?searchQueryState=%7B%22pagination%22:%7B%7D,%22isMapVisible%22:false,%22listPriceActive%22:false,%22mapBounds%22:%7B%22west%22:-87.65428619790669,%22east%22:-71.85594635415669,%22south%22:35.706187064625034,%22north%22:52.34526433623651%7D,%22filterState%22:%7B%22sort%22:%7B%22value%22:%22globalrelevanceex%22%7D,%22beds%22:%7B%22min%22:1%7D,%22baths%22:%7B%22min%22:1%7D%7D,%22isListVisible%22:true,%22usersSearchTerm%22:%22%22,%22mapZoom%22:6%7D"
+  },
+  "searchQueryState": {
+    "pagination": {},
+    "isMapVisible": false,
+    "listPriceActive": false,
+    "mapBounds": {
+      "west": -87.65428619790669,
+      "east": -71.85594635415669,
+      "south": 35.706187064625034,
+      "north": 52.34526433623651
+    },
+    "filterState": {
+      "sort": {
+        "value": "globalrelevanceex"
+      },
+      "beds": {
+        "min": 1
+      },
+      "baths": {
+        "min": 1
+      }
+    },
+    "isListVisible": true,
+    "usersSearchTerm": "",
+    "mapZoom": 6
+  },
+  "filterState": {
+    "sort": {
+      "value": "globalrelevanceex"
+    },
+    "beds": {
+      "min": 1
+    },
+    "baths": {
+      "min": 1
+    }
+  }
+}
