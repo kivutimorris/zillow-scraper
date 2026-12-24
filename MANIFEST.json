@@ -1,0 +1,66 @@
+{
+  "artifact": "G6-ZILLOW-GUI-FILTERS-IMPLEMENTATION-PACKAGE-1.0",
+  "created": "2026-12-22",
+  "scope": "Six authorized replacement paths only",
+  "implementation_authorization": "G6-IAR-ZILLOW-GUI-FILTERS-1.1 Revision 1.1",
+  "scope_baseline": "ZILLOW-GUI-FILTERS-SCOPE-1.1",
+  "replacement_files": [
+    {
+      "path": "app/views/search_config_view.py",
+      "bytes": 22193,
+      "sha256": "C959D59B179F5F63AFF011F7AE2E1C29AE706FA418E954B7A80B5BF8D4FDC6C3"
+    },
+    {
+      "path": "app/views/search_view.py",
+      "bytes": 4546,
+      "sha256": "A00BAC613073AA66D836A60FDB1360025EB1C969A782136E18ACB0822B04193F"
+    },
+    {
+      "path": "app/main_window.py",
+      "bytes": 4824,
+      "sha256": "F999CC5D5AC467B504737D03BF000B78E9D391B4096ADB2126EE1F2B499CBFDD"
+    },
+    {
+      "path": "tests/test_search_config_filters.py",
+      "bytes": 3218,
+      "sha256": "5885BFD87896B7C1D6918AFD0F5C2E6FFC7C6AF87410B3209E5CCAAE31DCE3A3"
+    },
+    {
+      "path": "tests/test_search_view_filters.py",
+      "bytes": 2065,
+      "sha256": "817C9DEFEB2F5B169DE5174BAA921D7D4CC016B0043BE175F6B244EFCAD2786D"
+    },
+    {
+      "path": "tests/test_search_filter_integration.py",
+      "bytes": 1714,
+      "sha256": "54773503B4664144440F728C855458445F376874A5D343DA6F7F83010386E0E5"
+    }
+  ],
+  "protected_read_only_dependencies_not_included": [
+    "workflows/search/zillow_url_builder.py",
+    "core/search_profile_manager.py",
+    "tests/test_search_filters_url.py",
+    "tests/test_initial_zillow_url.py",
+    "tests/test_property_type_configuration.py",
+    "tests/test_property_type_url.py",
+    "tests/test_zillow_url_builder.py",
+    "tests/test_increment_01.py"
+  ],
+  "validation": {
+    "python_syntax_compilation": "PASS",
+    "automated_tests": "NOT RUN",
+    "manual_zillow_browser_verification": "NOT AUTHORIZED / NOT RUN",
+    "repository_files_modified": false
+  },
+  "notes": [
+    "Manifest and SHA256SUMS are package metadata, not repository replacement paths.",
+    "The supplied builder and profile manager remain read-only and are not included.",
+    "No dependency or requirements files are included."
+  ],
+  "approved_baseline_hashes_for_modified_paths": {
+    "app/views/search_config_view.py": "9027A4C572B6F3C8A2AFB1954D6B5B436ED135C90502B8FD6F234F7DB6C13FAD",
+    "app/views/search_view.py": "121D28AA51C8CBFE08F17D477FB3664D8BEE1D88A4E5DD2A9D4C595D45C46785",
+    "app/main_window.py": "A09DA1C2B9FB202BC48371AA63B712EFDF4950661C0F725FCA98D36683043D2A3"
+  },
+  "baseline_hash_verification": "Not independently revalidated against raw repository files; source inputs were pasted into the conversation."
+}

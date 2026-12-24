@@ -1,0 +1,42 @@
+[
+    {
+        "id": "6bd2148b-30fb-4eee-95d5-1a7361c1f8d5",
+        "name": "Default Search",
+        "settings": {
+            "property_type": "Manufactured",
+            "filters": {},
+            "extraction_fields": [],
+            "export_format": "xlsx"
+        }
+    },
+    {
+        "id": "b89b9b72-5119-46cf-963e-06f1e17040ac",
+        "name": "Variables",
+        "settings": {
+            "property_type": "Any",
+            "filters": {
+                "price": {
+                    "min": 300000,
+                    "max": 500000
+                }
+            },
+            "extraction_fields": [],
+            "export_format": "csv"
+        }
+    },
+    {
+        "id": "cd00c2cf-40f8-4968-ad28-fe2c174eebe1",
+        "name": "Baseline",
+        "settings": {
+            "property_type": "Manufactured",
+            "filters": {
+                "price": {
+                    "min": 300000,
+                    "max": 500000
+                }
+            },
+            "extraction_fields": [],
+            "export_format": "xlsx"
+        }
+    }
+]
