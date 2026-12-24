@@ -1,0 +1,54 @@
+{
+  "scenario": "checked/1-bedroom",
+  "status": "ACTUAL",
+  "verification_type": "offline_url_state_adapter",
+  "source": "filter.functions.url_state_adapter.extract_search_query_state",
+  "route": "/homes/for_rent/",
+  "beds_key_present": true,
+  "filter_state": {
+    "beds": {
+      "min": 1,
+      "max": 1
+    }
+  },
+  "search_query_state": {
+    "pagination": {},
+    "isMapVisible": true,
+    "mapBounds": {
+      "west": -106.8661857578125,
+      "east": -102.3288322421875,
+      "south": 38.15026568336955,
+      "north": 42.55160795310066
+    },
+    "mapZoom": 8,
+    "usersSearchTerm": "",
+    "filterState": {
+      "fr": {
+        "value": true
+      },
+      "fsba": {
+        "value": false
+      },
+      "fsbo": {
+        "value": false
+      },
+      "nc": {
+        "value": false
+      },
+      "cmsn": {
+        "value": false
+      },
+      "auc": {
+        "value": false
+      },
+      "fore": {
+        "value": false
+      },
+      "beds": {
+        "min": 1,
+        "max": 1
+      }
+    },
+    "isListVisible": true
+  }
+}

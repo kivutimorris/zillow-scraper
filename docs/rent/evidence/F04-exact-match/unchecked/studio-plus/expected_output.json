@@ -1,0 +1,46 @@
+{
+    "scenario":  "unchecked/studio-plus",
+    "route":  "/homes/for_rent/",
+    "filter_state":  {
+                         "beds":  null
+                     },
+    "beds_key_present":  false,
+    "expected_search_query_state":  {
+                                        "pagination":  {
+
+                                                       },
+                                        "isMapVisible":  true,
+                                        "mapBounds":  {
+                                                          "west":  -106.8661857578125,
+                                                          "east":  -102.3288322421875,
+                                                          "south":  38.15026568336955,
+                                                          "north":  42.55160795310066
+                                                      },
+                                        "mapZoom":  8,
+                                        "usersSearchTerm":  "",
+                                        "filterState":  {
+                                                            "fr":  {
+                                                                       "value":  true
+                                                                   },
+                                                            "fsba":  {
+                                                                         "value":  false
+                                                                     },
+                                                            "fsbo":  {
+                                                                         "value":  false
+                                                                     },
+                                                            "nc":  {
+                                                                       "value":  false
+                                                                   },
+                                                            "cmsn":  {
+                                                                         "value":  false
+                                                                     },
+                                                            "auc":  {
+                                                                        "value":  false
+                                                                    },
+                                                            "fore":  {
+                                                                         "value":  false
+                                                                     }
+                                                        },
+                                        "isListVisible":  true
+                                    }
+}
