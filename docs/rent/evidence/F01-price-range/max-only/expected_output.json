@@ -1,0 +1,17 @@
+{
+  "scenario_id": "F01-MAX-ONLY",
+  "status": "EXPECTED",
+  "source": "zillow_searchQueryState",
+  "filter_state": {
+    "mp": {
+      "present": true,
+      "min": {
+        "present": false
+      },
+      "max": 2000
+    }
+  },
+  "outer_state": {
+    "listPriceActive": true
+  }
+}

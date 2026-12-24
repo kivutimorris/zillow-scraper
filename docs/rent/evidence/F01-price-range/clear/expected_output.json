@@ -1,0 +1,13 @@
+{
+  "scenario_id": "F01-CLEAR",
+  "status": "EXPECTED",
+  "source": "zillow_searchQueryState",
+  "filter_state": {
+    "mp": {
+      "present": false
+    }
+  },
+  "outer_state": {
+    "listPriceActive": true
+  }
+}

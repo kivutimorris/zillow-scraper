@@ -1,0 +1,16 @@
+{
+  "scenario_id": "F01-NO-MIN-MAX",
+  "filter_id": "F01",
+  "filter_name": "Rent Price Range",
+  "source_type": "user_supplied_zillow_url",
+  "source_url_file": "source_url.txt",
+  "operation": "baseline",
+  "expected_filter_state": {
+    "mp": {
+      "present": false
+    }
+  },
+  "expected_outer_state": {
+    "listPriceActive": true
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "scenario_id": "F01-MIN-ONLY",
+  "source_type": "fixture",
+  "parsed": {
+    "filter_state": {
+      "mp": {
+        "min": 1000
+      }
+    },
+    "outer_state": {
+      "listPriceActive": true
+    }
+  },
+  "comparison": {
+    "mp_present": true,
+    "min_matches": true,
+    "max_absent": true,
+    "outer_state_matches": true
+  },
+  "passed": true
+}

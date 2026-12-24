@@ -1,0 +1,83 @@
+{
+  "scenario_id": "F01-CLEAR",
+  "source_type": "offline_url_parse",
+  "source_url_file": "source_url.txt",
+  "expected": {
+    "filter_state": {
+      "mp": {
+        "present": false
+      }
+    },
+    "outer_state": {
+      "listPriceActive": true
+    }
+  },
+  "actual": {
+    "filter_state": {
+      "sort": {
+        "value": "personalizedsort"
+      },
+      "fsba": {
+        "value": false
+      },
+      "fsbo": {
+        "value": false
+      },
+      "nc": {
+        "value": false
+      },
+      "cmsn": {
+        "value": false
+      },
+      "auc": {
+        "value": false
+      },
+      "fore": {
+        "value": false
+      },
+      "pmf": {
+        "value": false
+      },
+      "pf": {
+        "value": false
+      },
+      "fr": {
+        "value": true
+      }
+    },
+    "outer_state": {
+      "listPriceActive": true
+    }
+  },
+  "comparison": {
+    "price_state": {
+      "actual": {
+        "mp_present": false,
+        "mp": null
+      },
+      "expected": {
+        "present": false
+      },
+      "checks": {
+        "mp_present": true,
+        "min_matches": true,
+        "max_matches": true
+      },
+      "passed": true
+    },
+    "outer_state": {
+      "actual": {
+        "listPriceActive": true
+      },
+      "expected": {
+        "listPriceActive": true
+      },
+      "checks": {
+        "listPriceActive_matches": true
+      },
+      "passed": true
+    },
+    "intentional_mismatch": false
+  },
+  "passed": true
+}

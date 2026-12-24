@@ -1,0 +1,24 @@
+{
+  "scenario_id": "F01-MIN-AND-MAX",
+  "source_type": "live",
+  "requested_url": "source_url.txt",
+  "final_url": "captured_browser_url",
+  "parsed": {
+    "filter_state": {
+      "mp": {
+        "min": 1500,
+        "max": 2500
+      }
+    },
+    "outer_state": {
+      "listPriceActive": true
+    }
+  },
+  "comparison": {
+    "mp_present": true,
+    "min_matches": true,
+    "max_matches": true,
+    "outer_state_matches": true
+  },
+  "passed": true
+}
