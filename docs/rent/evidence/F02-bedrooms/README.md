@@ -1,14 +1,18 @@
-
 # F02 — Rent Bedrooms Evidence
 
 ## 1. Overview
 
 F02 verifies Zillow Rent bedroom-filter URL-state handling.
 
-The filter state key is `filterState.beds`.
+The filter state key is:
 
-Seven scenarios are represented:
-- No bedroom filter selected (baseline).
+```text
+filterState.beds
+```
+
+Seven scenarios are covered:
+
+- No bedroom filter selected (`no-selection`).
 - Studio+.
 - 1+.
 - 2+.
@@ -16,67 +20,107 @@ Seven scenarios are represented:
 - 4+.
 - 5+.
 
-## 2. Expected URL-state mapping
+Each scenario has its own input, expected output, original source URL, and captured fixture output.
 
-| Scenario | Expected state |
+## 2. Confirmed URL-state mapping
+
+| Scenario | Expected URL state |
 |---|---|
-| no-selection | `beds` absent |
-| studio-plus | `beds` absent |
-| 1-plus | `beds.min = 1` |
-| 2-plus | `beds.min = 2` |
-| 3-plus | `beds.min = 3` |
-| 4-plus | `beds.min = 4` |
-| 5-plus | `beds.min = 5` |
+| `no-selection` | `beds` key absent |
+| `studio-plus` | `beds` key absent |
+| `1-plus` | `beds.min = 1` |
+| `2-plus` | `beds.min = 2` |
+| `3-plus` | `beds.min = 3` |
+| `4-plus` | `beds.min = 4` |
+| `5-plus` | `beds.min = 5` |
 
-## 3. Important Studio+ observation
+Numeric minimum values are expected to be JSON integers.
 
-The supplied Studio+ Zillow URL does not contain
-`filterState.beds`.
+Neither `no-selection` nor `studio-plus` produces an explicit empty `beds` object.
 
-Therefore, the expected URL state for Studio+ is
-an absent `beds` key.
+## 3. Studio+ observation
 
-The URL-state representation is identical to the
-no-bedroom-filter baseline. This does not establish
-that the two UI selections are identical.
+The supplied Studio+ Zillow URL does not contain `filterState.beds`.
 
-## 4. Evidence sources
+Its URL-state representation is therefore identical to the no-bedroom-filter baseline.
 
-Each scenario uses:
-- `input.json` — scenario configuration.
-- `expected_output.json` — expected URL-state specification.
-- `source_url.txt` — original Zillow URL.
+This is an important distinction:
 
-Source URLs must be preserved exactly as supplied.
-They must not be manually reconstructed or edited.
+- `no-selection` represents the baseline with no bedroom filter selected.
+- `studio-plus` represents the Studio+ scenario.
+- Both currently produce the same observed URL-state representation.
 
-The no-bedroom-filter baseline URL remains pending
-capture.
+Identical URL-state output does not establish that the two UI selections are identical.
 
-## 5. Comparison requirements
+## 4. Evidence structure
 
-The tests must verify:
+Each scenario directory contains:
 
-- Whether `filterState.beds` exists.
-- Whether `beds.min` exists.
-- The exact minimum value and its JSON type.
-- The distinction between an absent key and an
-  explicitly empty object.
-- Any unexpected changes to other URL-state fields.
+- `input.json` — scenario configuration and expected filter-state information.
+- `expected_output.json` — expected extracted URL-state output.
+- `source_url.txt` — original Zillow source URL.
+- `fixture/actual_output.json` — output captured by the offline fixture test.
 
-## 6. Verification boundaries
+The evidence directory also contains:
 
-Offline URL parsing verifies the contents of the
-supplied URLs. It does not prove that Zillow's live
-interface selected or applied a filter.
+- `conftest.py` — shared test setup and URL-state extraction integration.
+- `test_fixture.py` — scenario-based fixture tests.
 
-Live browser verification must be reported separately.
+Original source URLs must be preserved exactly as supplied. They must not be manually reconstructed or edited.
 
-## 7. Current status
+## 5. Test coverage
 
-- Seven scenario definitions: proposed.
-- Five numeric minimum values: confirmed from supplied URLs.
-- Studio+ absent `beds` state: confirmed from supplied URL.
-- No-bedroom-filter baseline URL: pending.
-- Fixture tests: not implemented.
-- Live browser tests: not implemented.
+The fixture tests cover:
+
+- All seven bedroom scenarios.
+- Presence or absence of `filterState.beds`.
+- Expected `beds.min` values for numeric selections.
+- JSON integer representation of numeric minimum values.
+- The distinction between an absent `beds` key and an explicitly empty object.
+
+The test suite includes an additional assertion for the absent-versus-empty distinction.
+
+## 6. Test execution
+
+Run from the repository root:
+
+```powershell
+python -m pytest docs/rent/evidence/F02-bedrooms -v
+```
+
+Latest recorded result:
+
+```text
+8 passed in 0.28s
+```
+
+This confirms that the offline fixture tests passed in the recorded test run.
+
+## 7. Verification boundaries
+
+The current evidence establishes the URL-state behavior represented by the supplied Zillow URLs and verifies that the offline extraction tests produce the expected results.
+
+It does not independently establish that Zillow's live interface selected, displayed, or applied each bedroom option.
+
+Live browser verification has not yet been completed and must be reported separately.
+
+## 8. Current status
+
+- Seven scenario inputs: captured.
+- Seven original source URLs: recorded.
+- Seven expected-output specifications: present.
+- Seven actual fixture outputs: generated.
+- Five numeric minimum values: confirmed.
+- Studio+ absent `beds` state: confirmed.
+- No-selection absent `beds` state: confirmed.
+- Offline fixture tests: implemented.
+- Offline test result: **8 passed**.
+- Live Zillow UI verification: not yet completed.
+
+## 9. Conclusion
+
+F02 has completed its offline URL-state evidence and fixture-testing stage.
+
+The observed mapping is consistent across the seven supplied scenarios, including the important distinction that Studio+ and no-selection both produce an absent `filterState.beds` key.
+
+The remaining verification boundary is live browser confirmation of Zillow's interface behavior.
