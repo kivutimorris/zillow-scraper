@@ -1,0 +1,11 @@
+{
+  "scenario_id": "F02-STUDIO-PLUS",
+  "status": "EXPECTED",
+  "source": "zillow_searchQueryState",
+  "filter_state": {
+    "beds": {
+      "present": false
+    }
+  },
+  "outer_state": {}
+}

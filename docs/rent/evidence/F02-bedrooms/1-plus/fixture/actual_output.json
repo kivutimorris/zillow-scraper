@@ -1,0 +1,21 @@
+{
+  "scenario_id": "F02-1-PLUS",
+  "status": "ACTUAL",
+  "verification_type": "offline_url_parse",
+  "source": "zillow_searchQueryState",
+  "filter_state": {
+    "beds": {
+      "present": true,
+      "min": 1,
+      "min_type": "int"
+    }
+  },
+  "comparison": {
+    "beds_present_matches": true,
+    "min_present_matches": true,
+    "min_value_matches": true,
+    "min_type_matches": true,
+    "unexpected_bed_keys_match": true,
+    "passed": true
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "scenario_id": "F02-3-PLUS",
+  "status": "EXPECTED",
+  "source": "zillow_searchQueryState",
+  "filter_state": {
+    "beds": {
+      "present": true,
+      "min": 3
+    }
+  },
+  "outer_state": {}
+}

@@ -1,0 +1,11 @@
+{
+  "scenario_id": "F02-ANY",
+  "status": "EXPECTED",
+  "source": "zillow_searchQueryState",
+  "filter_state": {
+    "beds": {
+      "present": false
+    }
+  },
+  "outer_state": {}
+}
