@@ -1,0 +1,14 @@
+﻿{
+    "scenario_id":  "F03-1-PLUS",
+    "status":  "EXPECTED",
+    "source":  "zillow_searchQueryState",
+    "filter_state":  {
+                         "baths":  {
+                                       "present":  true,
+                                       "min":  1
+                                   }
+                     },
+    "outer_state":  {
+
+                    }
+}

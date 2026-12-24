@@ -1,0 +1,21 @@
+{
+  "scenario_id": "F03-2-PLUS",
+  "status": "ACTUAL",
+  "verification_type": "offline_url_parse",
+  "source": "zillow_searchQueryState",
+  "filter_state": {
+    "baths": {
+      "present": true,
+      "min": 2,
+      "min_type": "int"
+    }
+  },
+  "comparison": {
+    "presence_matches": true,
+    "minimum_presence_matches": true,
+    "minimum_value_matches": true,
+    "minimum_type_matches": true,
+    "no_unexpected_bathroom_fields": true,
+    "passed": true
+  }
+}

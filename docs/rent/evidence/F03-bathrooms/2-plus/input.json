@@ -1,0 +1,20 @@
+﻿{
+    "scenario_id":  "F03-2-PLUS",
+    "filter_id":  "F03",
+    "filter_name":  "Rent Bathrooms",
+    "source_type":  "user_supplied_zillow_url",
+    "source_url_file":  "source_url.txt",
+    "operation":  "set_minimum_bathrooms",
+    "values":  {
+                   "min":  2
+               },
+    "expected_filter_state":  {
+                                  "baths":  {
+                                                "present":  true,
+                                                "min":  2
+                                            }
+                              },
+    "expected_outer_state":  {
+
+                             }
+}
