@@ -1,48 +1,58 @@
-# Property Type Combinations Evidence
-
-Each scenario folder holds a captured Zillow URL in `source_url.txt`.
-
-## Scenarios
-
-- `any__entire-place/source_url.txt`
-- `houses__entire-place/source_url.txt`
-- `apartments-condos__entire-place/source_url.txt`
-- `townhomes__entire-place/source_url.txt`
-- `any__any/source_url.txt`
-- `houses__any/source_url.txt`
-- `apartments-condos__any/source_url.txt`
-- `townhomes__any/source_url.txt`
-- `any__room-for-rent/source_url.txt`
-- `houses__room-for-rent/source_url.txt`
-- `apartments-condos__room-for-rent/source_url.txt`
-- `townhomes__room-for-rent/source_url.txt`
 # Rent Property Type Combinations — Evidence README
 
 ## 1. Purpose
 
-This directory documents the observed Zillow Rent search URL behaviour when combining the two Property Type dimensions:
+This directory documents the combined behaviour of Zillow's Rent Property Type filters.
 
-1. **Home Type** — Any, Houses, Apartments/Condos, and Townhomes.
-2. **Space** — Any, Entire place, and Room for rent.
+The purpose of these tests is to establish how Zillow constructs its URL state when users combine:
 
-The purpose is to establish how individual and simultaneous Home Type selections interact with Space selections, including their effects on the resulting Zillow route and `searchQueryState`.
+- Home Type selections.
+- Space selections.
 
-This evidence supports the implementation and testing of the Rent Property Type filters in Property Data Studio.
+Testing combinations is necessary because the resulting URL state cannot safely be assumed to equal the union of the individual filter states. Zillow may change the route, include or omit filter keys, or apply different values depending on the selected combination.
+
+This evidence supports the implementation of the Rent Property Type filter in Property Data Studio.
 
 ## 2. Scope
 
-The evidence covers:
+The tests cover two independent dimensions.
 
-- All four Home Type states.
-- All three Space states.
-- Individual Home Type selections combined with each Space state.
-- Multiple Home Type selections combined with each Space state.
-- Pairwise Home Type selections.
-- Simultaneous selection of all three specific Home Types.
+### 2.1 Home Type
 
-Home Type selections are treated as a multi-select dimension. The evidence includes combinations containing two or three specific Home Types.
+| Selection | Description |
+|---|---|
+| Any | No specific Home Type selected |
+| Houses | Houses selected |
+| Apartments/Condos | Apartments/Condos selected |
+| Townhomes | Townhomes selected |
+| Houses + Apartments/Condos | Two Home Types selected |
+| Houses + Townhomes | Two Home Types selected |
+| Apartments/Condos + Townhomes | Two Home Types selected |
+| Houses + Apartments/Condos + Townhomes | All three specific Home Types selected |
 
-## 3. Directory Structure
+The three specific Home Types can be selected simultaneously. The all-three selection is therefore included in the combination test plan.
+
+### 2.2 Space
+
+| Selection | Description |
+|---|---|
+| Any | Any available space type |
+| Entire place | Entire property |
+| Room for rent | Individual room |
+
+## 3. Scenario inventory
+
+The full planned evidence set contains **24 scenarios**.
+
+| Group | Home Type states | Space states | Planned scenarios |
+|---|---:|---:|---:|
+| Single Home Type | 4 | 3 | 12 |
+| Multiple Home Types | 4 | 3 | 12 |
+| **Total** | **8** | **3** | **24** |
+
+The multiple Home Type group consists of three pairwise selections and one all-three selection.
+
+### 3.1 Directory structure
 
 ```text
 combinations/
@@ -60,6 +70,7 @@ combinations/
 │   ├── townhomes__any/
 │   ├── townhomes__entire-place/
 │   └── townhomes__room-for-rent/
+│
 └── multiple-home-types/
     ├── houses-and-apartments-condos__any/
     ├── houses-and-apartments-condos__entire-place/
@@ -75,82 +86,65 @@ combinations/
     └── houses-apartments-condos-and-townhomes__room-for-rent/
 ```
 
-Each scenario directory currently contains:
+**Naming clarification:** `apartments-condos-and-townhomes` represents the pair Apartments/Condos + Townhomes. The all-three selection must include `houses` in its directory name to avoid ambiguity.
+
+The directory tree above represents the intended structure. It must not be interpreted as confirmation that every directory or evidence file currently exists.
+
+## 4. Evidence file requirements
+
+Each completed scenario should contain:
+
+```text
+scenario-name/
+├── source_url.txt
+├── input.json
+├── expected_output.json
+└── fixture/
+    └── actual_output.json
+```
 
 | File | Purpose |
 |---|---|
-| `source_url.txt` | Captures the Zillow URL observed for that combination. |
+| `source_url.txt` | Original Zillow URL observed for the scenario |
+| `input.json` | Normalized input describing the selected Home Type and Space |
+| `expected_output.json` | Expected route and relevant Property Type URL state |
+| `fixture/actual_output.json` | Actual state extracted from the source URL using the URL-state adapter |
 
-## 4. Scenario Inventory
+The original source URL must be preserved. Do not modify it to make it conform to an expected result.
 
-### 4.1 Single Home Type × Space
+If a scenario has only a source URL, it must be reported as source evidence only. It must not be counted as a completed expected-versus-actual verification.
 
-This group contains 12 scenarios: four Home Type states, each tested with three Space states.
+## 5. Observed URL behaviour
 
-| Home Type | Any Space | Entire place | Room for rent |
-|---|---|---|---|
-| Any | `any__any` | `any__entire-place` | `any__room-for-rent` |
-| Houses | `houses__any` | `houses__entire-place` | `houses__room-for-rent` |
-| Apartments/Condos | `apartments-condos__any` | `apartments-condos__entire-place` | `apartments-condos__room-for-rent` |
-| Townhomes | `townhomes__any` | `townhomes__entire-place` | `townhomes__room-for-rent` |
+The supplied Zillow URL observations show that Property Type combinations can affect both the route and the contents of `searchQueryState`.
 
-### 4.2 Multiple Home Types × Space
+### 5.1 Observed routes
 
-This group contains 12 scenarios: three possible pairs of specific Home Types and the selection of all three, each tested with all three Space states.
+The following routes have appeared in the supplied evidence:
 
-| Selected Home Types | Any Space | Entire place | Room for rent |
-|---|---|---|---|
-| Houses + Apartments/Condos | `houses-and-apartments-condos__any` | `houses-and-apartments-condos__entire-place` | `houses-and-apartments-condos__room-for-rent` |
-| Houses + Townhomes | `houses-and-townhomes__any` | `houses-and-townhomes__entire-place` | `houses-and-townhomes__room-for-rent` |
-| Apartments/Condos + Townhomes | `apartments-condos-and-townhomes__any` | `apartments-condos-and-townhomes__entire-place` | `apartments-condos-and-townhomes__room-for-rent` |
-| Houses + Apartments/Condos + Townhomes | `houses-apartments-condos-and-townhomes__any` | `houses-apartments-condos-and-townhomes__entire-place` | `houses-apartments-condos-and-townhomes__room-for-rent` |
-
-## 5. Evidence Summary
-
-| Evidence group | Scenarios |
-|---|---:|
-| Single Home Type × Space | 12 |
-| Multiple Home Types × Space | 12 |
-| **Total** | **24** |
-
-All 24 scenario directories have been established with their corresponding `source_url.txt` evidence files.
-
-## 6. Observed URL Behaviour
-
-The supplied source URLs demonstrate that Property Type combinations can affect both:
-
-- The Zillow search route.
-- The contents of `searchQueryState`, particularly `filterState`.
-
-### 6.1 Route changes
-
-The observed URLs include these route patterns:
-
-| Route | Observed usage |
+| Route | Observed context |
 |---|---|
-| `/homes/for_rent/` | Entire-place and some other Home Type/Space combinations |
-| `/homes/for_rent/condo,apartment_duplex_type/` | Apartments/Condos with Entire place |
-| `/rooms-for-rent/` | Any Space and Room for rent combinations |
+| `/homes/for_rent/` | Rent listings, including some Entire place combinations |
+| `/homes/for_rent/condo,apartment_duplex_type/` | Apartments/Condos + Entire place |
+| `/rooms-for-rent/` | Room-related Space selections |
 
-The route must be treated as part of the expected result. Comparing only `filterState` is insufficient because different routes can represent different search contexts.
+These are observed URL patterns, not a complete route specification for every combination.
 
-The route should be captured and compared exactly for each scenario rather than inferred from the selected Home Type alone.
+### 5.2 Observed Space-related state
 
-### 6.2 Space-related state
+The supplied URLs contain the following keys:
 
-The supplied URLs show recurring differences between Space selections:
+| Key | Observed behaviour |
+|---|---|
+| `fr` | Appears in supplied Entire place URLs |
+| `r4r` | Appears in supplied Any Space and Room for rent URLs |
+| `r4re` | Appears in supplied Room for rent URLs with `false` |
 
-- Entire place is associated with `filterState.fr={"value":true}` in the observed examples.
-- Any Space and Room for rent examples can use the `/rooms-for-rent/` route.
-- Room for rent examples include `filterState.r4re={"value":false}` and `filterState.r4r={"value":true}` in the observed examples.
+Do not infer the complete meaning of these keys from their names alone. Preserve their observed values and compare them against the original source URLs.
 
-These are observed URL-state relationships. The internal semantic meaning of each Zillow key should not be inferred from its name alone.
+### 5.3 Observed Home Type-related state
 
-### 6.3 Home Type-related state
-
-The supplied URLs show that Home Type combinations can produce different filter-state flags.
-
-Observed keys include:
+The supplied URLs contain the following keys:
 
 - `apco`
 - `tow`
@@ -158,28 +152,36 @@ Observed keys include:
 - `con`
 - `sf`
 
-The presence and values of these keys vary across individual and multiple Home Type selections.
+Their presence and values vary across the observed combinations.
 
-The application should reproduce the observed state for each supported selection rather than assume that a multiple-selection state is simply the union of the corresponding individual states.
+The expected state must be derived from the corresponding source URL evidence. Do not construct multiple-selection expected states by simply merging the individual Home Type states.
 
-## 7. Important Evidence Considerations
+## 6. Important observations and constraints
 
-### 7.1 Multiple selections must be tested independently
+### 6.1 Multiple Home Type selections
 
-The evidence includes:
+Zillow supports selecting all three specific Home Types simultaneously:
 
-- Houses + Apartments/Condos.
-- Houses + Townhomes.
-- Apartments/Condos + Townhomes.
-- Houses + Apartments/Condos + Townhomes.
+- Houses
+- Apartments/Condos
+- Townhomes
 
-All three specific Home Types can be selected simultaneously, according to the supplied observations.
+The all-three selection is part of the planned evidence inventory and must not be excluded from testing.
 
-Therefore, the all-three scenarios are valid evidence cases and must not be excluded from the supported combination inventory.
+### 6.2 Combination behaviour is not necessarily additive
 
-### 7.2 Unrelated filter state
+A multiple-selection URL may differ from the combined contents of the individual-selection URLs.
 
-The supplied multiple-Home-Type URLs contain:
+For this reason:
+
+- Compare each combination against its own source URL.
+- Do not assume that selecting two or three Home Types produces a predictable union of individual filter flags.
+- Do not infer missing values without evidence.
+- Preserve absent keys as absent.
+
+### 6.3 Unrelated filter state
+
+Some supplied multiple-selection URLs contain an unrelated:
 
 ```json
 {
@@ -189,101 +191,114 @@ The supplied multiple-Home-Type URLs contain:
 }
 ```
 
-This is unrelated to the Property Type combination being investigated.
+This is not part of the Property Type test.
 
-Important handling:
+The original source URL must remain unchanged, but unrelated filter state must be excluded from the isolated Property Type expected output and comparison.
 
-- Preserve the original source URLs unchanged.
-- Do not attribute the bathroom filter to Property Type.
-- Exclude unrelated bathroom state when constructing isolated Property Type expected outputs.
-- If testing state preservation, record unrelated filters separately from the Property Type assertions.
+### 6.4 Geographic state
 
-### 7.3 Geographic state
+The supplied URLs may contain different `mapBounds` values.
 
-The supplied URLs contain geographic search parameters, including map-bound information.
+These differences should not automatically be treated as Property Type failures.
 
-These values can differ between URLs even when the Property Type selections are comparable.
+For isolated Property Type comparison:
 
-For meaningful comparisons:
+- Compare the route.
+- Compare relevant Property Type filter state.
+- Exclude unrelated geographic state unless a test explicitly covers it.
 
-- Preserve the original URLs as source evidence.
-- Compare normalized routes and relevant filter-state entries.
-- Do not interpret geographic differences as Property Type behaviour.
+## 7. Verification procedure
 
-### 7.4 Do not infer internal flag meanings
+Each scenario should follow the same evidence process.
 
-Zillow's internal filter keys should be treated as observed state identifiers.
+1. Open the corresponding Zillow Rent filter configuration.
+2. Select the specified Home Type combination.
+3. Select the specified Space option.
+4. Record the resulting URL in `source_url.txt`.
+5. Record the normalized selections in `input.json`.
+6. Determine the expected route and relevant Property Type state in `expected_output.json`.
+7. Run the URL-state adapter against the original source URL.
+8. Save the extracted state in `fixture/actual_output.json`.
+9. Compare expected and actual route/state.
+10. Record the result and any limitations in the scenario evidence.
 
-Their meaning should be established through controlled comparisons, not guessed from abbreviations or key names.
+### Comparison rules
 
-## 8. Expected Evidence Comparison
+The comparison must:
 
-For each scenario, future verification should capture the following:
+- Verify the route separately from query-state values.
+- Compare relevant Property Type keys.
+- Preserve `false` values.
+- Distinguish an absent key from an empty object or `null`.
+- Preserve JSON value types.
+- Exclude unrelated filters and geographic state from the isolated comparison.
+- Avoid silently normalizing differences that could affect Zillow behaviour.
 
-| Field | Verification requirement |
+## 8. Verification boundaries
+
+Different levels of verification must be reported separately.
+
+| Verification level | What it establishes |
 |---|---|
-| Scenario | Correct Home Type and Space combination |
-| Source URL | Original observed URL |
-| Route | Exact route extracted from the URL |
-| `searchQueryState` | Successfully decoded JSON |
-| `filterState` | Relevant Property Type and Space entries |
-| Unrelated filters | Identified and excluded from isolated assertions |
-| Expected output | Approved normalized route and state |
-| Actual output | Result produced by the URL-state adapter |
-| Comparison | Expected-versus-actual result |
+| Source URL observation | A URL was recorded for a particular selection |
+| Expected-state definition | The expected route and relevant filter state were documented |
+| URL-state adapter comparison | The adapter extracted state matching the expected evidence |
+| Application integration | The application constructed the correct state from user selections |
+| Live Zillow verification | The actual Zillow interface produced the expected result |
 
-The comparison should preserve meaningful distinctions such as:
+A successful URL-state adapter test does not establish application integration or live Zillow behaviour.
 
-- Missing key versus empty object.
-- Boolean `true` versus Boolean `false`.
-- Integer versus floating-point values.
-- Route differences.
-- Nested JSON structure.
+Likewise, the existence of a scenario directory does not establish that the scenario has been tested.
 
-## 9. Verification Status and Limitations
+## 9. Current evidence status
 
-This directory currently provides source URL evidence.
+The planned inventory contains 24 scenarios:
 
-It does not, by itself, establish that:
+- 12 single Home Type × Space scenarios.
+- 9 pairwise Home Type × Space scenarios.
+- 3 all-three Home Type × Space scenarios.
 
-- All 24 URLs have been converted into `input.json` files.
-- All 24 expected outputs have been prepared.
-- All 24 actual adapter outputs have been generated.
-- Automated combination tests have passed.
-- The Property Type controls in the desktop application reproduce every observed combination.
-- Live Zillow results have been independently verified.
+The previously inspected repository directory listing showed the 12 single-selection scenarios and 9 pairwise scenarios. The three all-three scenario directories were not present in that inspected listing.
 
-The supplied URLs are the source observations for this evidence set. Any subsequent automated verification should document its own test results separately.
+Therefore, the previously confirmed directory inventory was 21 scenarios, not 24.
 
-A successful offline URL-state adapter comparison verifies URL parsing and extracted state. It does not prove that the application UI constructs the correct state or that Zillow's live interface behaves identically.
+The following work remains necessary before claiming the full evidence set is complete:
 
-## 10. Recommended Verification Sequence
+1. Confirm or create the three all-three scenario directories.
+2. Confirm that every planned scenario contains `source_url.txt`.
+3. Complete `input.json` and `expected_output.json` for each scenario.
+4. Generate and validate `fixture/actual_output.json`.
+5. Run the expected-versus-actual comparison.
+6. Record the test results and verification limitations.
 
-1. Inventory all 24 source URLs.
-2. Confirm that every source URL contains exactly one `searchQueryState`.
-3. Extract and normalize the route and search state.
-4. Separate Property Type-related state from unrelated filters.
-5. Prepare expected outputs for all 24 scenarios.
-6. Generate actual outputs using the URL-state adapter.
-7. Compare expected and actual outputs.
-8. Add automated combination tests.
-9. Record application integration results separately.
-10. Perform live UI verification where required and available.
+No total passing-test count is asserted in this README because a verified aggregate test result has not been established here.
 
-## 11. Completion Criteria
+## 10. Completion criteria
 
-The combination evidence can be considered fully verified when:
+The Property Type combination evidence can be considered complete when:
 
-- All 24 source scenarios are accounted for.
-- Every source URL has a corresponding input and expected output.
-- Every actual output is generated through the intended adapter.
-- Expected and actual routes match.
-- Relevant Property Type and Space state matches.
-- Unrelated filter state is not incorrectly attributed to Property Type.
-- Automated tests cover all 24 scenarios.
-- Test results and verification limitations are documented.
-- Application-level and live UI verification are reported separately.
+- All 24 planned scenario directories exist.
+- Every scenario has its original `source_url.txt`.
+- Every scenario has a documented `input.json`.
+- Every scenario has a reviewed `expected_output.json`.
+- Every scenario has a corresponding adapter-generated `fixture/actual_output.json`.
+- All expected-versus-actual comparisons have recorded results.
+- Any failures or unobservable behaviours are explicitly documented.
+- The evidence summary accurately reflects the repository inventory and test results.
+
+## 11. Limitations
+
+This evidence documents observed Zillow URL behaviour and offline URL-state extraction.
+
+It does not, by itself, establish:
+
+- That every combination has been independently observed in the live Zillow interface.
+- That the application's Rent UI correctly constructs all combinations.
+- That Zillow will preserve the same routes and query-state behaviour indefinitely.
+- That unrelated filters, map state, or other search settings have been fully tested.
+
+Future changes to Zillow's interface or URL structure may require the evidence to be captured and reviewed again.
 
 ---
 
-**Evidence principle:** The source URLs establish observed Zillow URL behaviour. Normalized expected outputs establish the comparison contract. Automated tests establish adapter-level correctness. Application integration and live UI tests establish progressively higher levels of verification.
+**Evidence principle:** Record what Zillow actually produces, compare it against an independently documented expectation, and report only the verification level supported by the available evidence.
