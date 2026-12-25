@@ -1,0 +1,11 @@
+{
+  "route": "/homes/for_rent/",
+  "filter_state": {
+    "fr": {
+      "value": true
+    },
+    "tow": {
+      "value": false
+    }
+  }
+}

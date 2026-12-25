@@ -1,0 +1,20 @@
+{
+  "route": "/homes/for_rent/",
+  "filter_state": {
+    "fr": {
+      "value": true
+    },
+    "apco": {
+      "value": false
+    },
+    "tow": {
+      "value": false
+    },
+    "apa": {
+      "value": false
+    },
+    "con": {
+      "value": false
+    }
+  }
+}
