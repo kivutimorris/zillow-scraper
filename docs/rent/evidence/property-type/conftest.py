@@ -26,7 +26,8 @@ import pytest
 EVIDENCE_ROOT = Path(__file__).resolve().parent
 COMBINATIONS_ROOT = EVIDENCE_ROOT / "combinations"
 HOME_TYPE_ROOT = EVIDENCE_ROOT / "home-type"
-SCENARIO_ROOTS = (COMBINATIONS_ROOT, HOME_TYPE_ROOT)
+SPACE_ROOT = EVIDENCE_ROOT / "space"
+SCENARIO_ROOTS = (COMBINATIONS_ROOT, HOME_TYPE_ROOT, SPACE_ROOT)
 
 EXPECTED_FILENAME = "expected_output.json"
 ACTUAL_RELATIVE_PATH = Path("fixture") / "actual_output.json"
