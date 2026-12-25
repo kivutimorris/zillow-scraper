@@ -1,0 +1,11 @@
+{
+  "route": "/homes/for_rent/",
+  "filter_state": {
+    "enad": {
+      "value": true
+    },
+    "rad": {
+      "value": "2027-03-14"
+    }
+  }
+}
