@@ -1,0 +1,14 @@
+{
+  "route": "/pet-friendly/",
+  "filter_state": {
+    "cat": {
+      "value": true
+    },
+    "ldog": {
+      "value": true
+    },
+    "sdog": {
+      "value": true
+    }
+  }
+}

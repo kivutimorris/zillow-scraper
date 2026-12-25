@@ -1,0 +1,11 @@
+{
+  "route": "/homes/for_rent/",
+  "filter_state": {
+    "cat": {
+      "value": true
+    },
+    "ldog": {
+      "value": true
+    }
+  }
+}
