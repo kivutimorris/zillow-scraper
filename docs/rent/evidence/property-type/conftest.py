@@ -25,25 +25,32 @@ import pytest
 
 EVIDENCE_ROOT = Path(__file__).resolve().parent
 COMBINATIONS_ROOT = EVIDENCE_ROOT / "combinations"
+HOME_TYPE_ROOT = EVIDENCE_ROOT / "home-type"
+SCENARIO_ROOTS = (COMBINATIONS_ROOT, HOME_TYPE_ROOT)
+
 EXPECTED_FILENAME = "expected_output.json"
 ACTUAL_RELATIVE_PATH = Path("fixture") / "actual_output.json"
 
 
 def _scenario_directories() -> list[Path]:
     """Return every scenario directory containing an expected output."""
-    if not COMBINATIONS_ROOT.is_dir():
-        return []
+    scenarios: list[Path] = []
 
-    return sorted(
-        path.parent
-        for path in COMBINATIONS_ROOT.rglob(EXPECTED_FILENAME)
-        if path.is_file()
-    )
+    for root in SCENARIO_ROOTS:
+        if not root.is_dir():
+            continue
 
+        scenarios.extend(
+            path.parent
+            for path in root.rglob(EXPECTED_FILENAME)
+            if path.is_file()
+        )
+
+    return sorted(set(scenarios))
 
 def _scenario_id(scenario_dir: Path) -> str:
-    """Create readable, unique pytest IDs relative to combinations/."""
-    return scenario_dir.relative_to(COMBINATIONS_ROOT).as_posix()
+    """Create readable, unique pytest IDs relative to property-type/."""
+    return scenario_dir.relative_to(EVIDENCE_ROOT).as_posix()
 
 
 def _load_json(path: Path) -> Any:
@@ -68,7 +75,8 @@ def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
     scenarios = _scenario_directories()
     if not scenarios:
         raise pytest.UsageError(
-            f"No {EXPECTED_FILENAME} files found under {COMBINATIONS_ROOT}"
+            f"No {EXPECTED_FILENAME} files found under any scenario root: "
+            f"{', '.join(str(root) for root in SCENARIO_ROOTS)}"
         )
 
     metafunc.parametrize(
