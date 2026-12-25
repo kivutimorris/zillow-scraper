@@ -171,19 +171,29 @@ When reviewing or testing these fixtures:
 - Keep the Rent route separate from Sale and Sold route behavior.
 - Do not modify shared adapter logic based only on this evidence without a separately approved implementation scope.
 
-## 10. Current status and next work
+
+## 10. Validation status and next work
 
 **Completed:**
 
-- Three Availability scenarios captured.
+- Three Availability scenarios captured and documented.
 - Input and source URL files present for all three scenarios.
-- Three actual outputs generated.
-- Move-in date dependency identified.
+- Three actual outputs generated using the shared URL-state adapter.
+- Move-in date dependency identified and documented.
 - Disabled-checkbox state documented as an observed UI constraint.
+- Automated fixture tests implemented in `conftest.py` and `test_fixture.py`.
+- All 21 Availability tests passed: **21 passed, 0 failed, 0 skipped**.
 
-**Not yet completed:**
+**Validation result:**
 
-- Formal automated fixture tests for Availability.
-- Combination testing with other Rent More Filters categories.
+The expected outputs match the generated actual outputs for all three scenarios. Route validation, required JSON structure, strict filter-state comparison, and the `rad`/`enad` dependency checks passed.
 
-The next step is to add and run focused Availability fixture tests. Once the evidence and tests are reviewed, this category can be considered ready for closure before proceeding to another Rent More Filters category.
+**Status: VALIDATED**
+
+The Availability evidence and automated fixture test suite are validated for the three documented scenarios. This does not establish behavior for untested combinations with other Rent More Filters categories.
+
+**Next work:**
+
+- Preserve the validated Availability fixtures and shared adapter unchanged.
+- Perform combination testing separately when its scope is defined.
+- Proceed to the next Rent More Filters category.
