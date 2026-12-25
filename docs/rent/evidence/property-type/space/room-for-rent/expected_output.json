@@ -1,0 +1,14 @@
+{
+  "route": "/rooms-for-rent/",
+  "filter_state": {
+    "fr": {
+      "value": true
+    },
+    "r4r": {
+      "value": true
+    },
+    "r4re": {
+      "value": false
+    }
+  }
+}
