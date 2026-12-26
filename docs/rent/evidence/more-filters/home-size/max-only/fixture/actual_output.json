@@ -1,0 +1,8 @@
+{
+  "route": "/homes/for_rent/",
+  "filter_state": {
+    "sqft": {
+      "max": 1000
+    }
+  }
+}
