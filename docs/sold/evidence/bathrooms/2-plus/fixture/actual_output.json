@@ -1,0 +1,8 @@
+{
+    "route": "/homes/recently_sold/",
+    "filter_state": {
+        "baths": {
+            "min": 2
+        }
+    }
+}
