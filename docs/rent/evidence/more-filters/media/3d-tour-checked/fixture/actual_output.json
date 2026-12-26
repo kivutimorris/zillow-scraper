@@ -1,0 +1,8 @@
+{
+  "route": "/homes/for_rent/",
+  "filter_state": {
+    "3d": {
+      "value": true
+    }
+  }
+}
