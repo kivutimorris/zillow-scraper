@@ -1,0 +1,15 @@
+{
+  "route": "/homes/for_rent/",
+  "filter_state": {
+    "comDest": {
+      "value": "35 Mm Pictures, Lear Rd, Avon Lake, OH"
+    },
+    "comMax": {
+      "value": 60
+    }
+  },
+  "top_level": {
+    "commuteLng": -81.98806,
+    "commuteLat": 41.505985
+  }
+}
