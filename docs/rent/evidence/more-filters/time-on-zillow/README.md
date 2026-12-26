@@ -1,5 +1,3 @@
-
-@'
 # G9-RENT-TIME-ON-ZILLOW-1.0
 
 **Status:** VALIDATED  
