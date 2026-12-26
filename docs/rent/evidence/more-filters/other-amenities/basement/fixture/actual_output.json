@@ -1,0 +1,14 @@
+{
+  "route": "/homes/for_rent/",
+  "filter_state": {
+    "basf": {
+      "value": true
+    },
+    "basu": {
+      "value": true
+    },
+    "hbas": {
+      "value": true
+    }
+  }
+}
