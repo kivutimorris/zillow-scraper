@@ -1,0 +1,11 @@
+﻿{
+  "route": "/homes/for_rent/",
+  "filter_state": {
+    "app": {
+      "value": true
+    },
+    "ita": {
+      "value": true
+    }
+  }
+}
