@@ -1,0 +1,9 @@
+{
+    "route": "/homes/recently_sold/",
+    "filter_state": {
+        "price": {
+            "max": 30000,
+            "min": 20000
+        }
+    }
+}

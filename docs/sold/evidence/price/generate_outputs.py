@@ -1,5 +1,4 @@
 ﻿import json
-import math
 import os
 import sys
 import tempfile
@@ -12,25 +11,18 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from filter.functions.url_state_adapter import extract_search_query_state
 
-
 ROOT = Path(__file__).resolve().parent
+EXPECTED_ROUTE = "/homes/recently_sold/"
 ALLOWED_HOSTS = {"www.zillow.com", "zillow.com"}
-EXPECTED_ROUTE = "/homes/for_rent/"
 
-COMMUTE_FILTER_KEYS = {
-    "comDest",
-    "comMax",
-    "comTime",
-    "comMode",
-}
-
-COMMUTE_TOP_LEVEL_KEYS = {
-    "commuteLat",
-    "commuteLng",
+EXPECTED_PRICE = {
+    "max-only": {"max": 10000},
+    "min-max": {"min": 20000, "max": 30000},
+    "min-only": {"min": 10000},
 }
 
 
-def extract_commute_output(source_url: str) -> dict:
+def extract_price_output(source_url: str, scenario: str) -> dict:
     parts = urlsplit(source_url)
 
     if parts.scheme != "https":
@@ -43,57 +35,40 @@ def extract_commute_output(source_url: str) -> dict:
         raise ValueError(f"Unexpected route: {parts.path!r}")
 
     query = parse_qs(parts.query, keep_blank_values=True)
-
     if len(query.get("searchQueryState", [])) != 1:
         raise ValueError("Expected exactly one searchQueryState parameter.")
 
     state = extract_search_query_state(source_url)
-
     if not isinstance(state, dict):
         raise ValueError("Adapter did not return a dictionary.")
 
-    raw_filter_state = state.get("filterState", {})
-
+    raw_filter_state = state.get("filterState")
     if not isinstance(raw_filter_state, dict):
         raise ValueError("Adapter filterState is not a dictionary.")
 
-    filter_state = {
-        key: raw_filter_state[key]
-        for key in COMMUTE_FILTER_KEYS
-        if key in raw_filter_state
-    }
+    price = raw_filter_state.get("price")
+    if not isinstance(price, dict):
+        raise ValueError("Missing or invalid filterState.price.")
 
-    top_level = {
-        key: state[key]
-        for key in COMMUTE_TOP_LEVEL_KEYS
-        if key in state
-    }
+    if price != EXPECTED_PRICE[scenario]:
+        raise ValueError(
+            f"Unexpected price state: expected {EXPECTED_PRICE[scenario]!r}, "
+            f"got {price!r}"
+        )
 
-    has_lat = "commuteLat" in top_level
-    has_lng = "commuteLng" in top_level
-
-    if has_lat != has_lng:
-        raise ValueError("commuteLat and commuteLng must appear together.")
-
-    for key, value in top_level.items():
-        if (
-            isinstance(value, bool)
-            or not isinstance(value, (int, float))
-            or not math.isfinite(value)
-        ):
-            raise ValueError(f"{key} must be a finite number.")
+    for key, value in price.items():
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise ValueError(f"price.{key} must be a positive integer.")
 
     return {
         "route": parts.path,
-        "filter_state": filter_state,
-        "top_level": top_level,
+        "filter_state": {"price": price},
     }
 
 
 def write_atomically(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-
-    content = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    content = json.dumps(data, indent=4, ensure_ascii=False) + "\n"
     temporary_path = None
 
     try:
@@ -110,61 +85,59 @@ def write_atomically(path: Path, data: dict) -> None:
             temporary_path = Path(temporary_file.name)
 
         os.replace(temporary_path, path)
-
     finally:
         if temporary_path is not None and temporary_path.exists():
             temporary_path.unlink()
 
 
 def main() -> int:
-    source_files = sorted(ROOT.rglob("source_url.txt"))
+    generated = skipped = failed = 0
 
-    if not source_files:
-        print("ERROR: No source_url.txt files found.")
-        return 1
-
-    generated = 0
-    skipped = 0
-    failed = 0
-
-    for source_path in source_files:
-        scenario_dir = source_path.parent
+    for scenario in EXPECTED_PRICE:
+        scenario_dir = ROOT / scenario
+        source_path = scenario_dir / "source_url.txt"
+        expected_path = scenario_dir / "expected_output.json"
         actual_path = scenario_dir / "fixture" / "actual_output.json"
 
         try:
-            source_url = source_path.read_text(
-                encoding="utf-8-sig"
-            ).strip()
-
-            if not source_url:
-                raise ValueError("Source URL file is empty.")
-
-            output = extract_commute_output(source_url)
+            if not source_path.is_file():
+                raise FileNotFoundError(f"Missing {source_path}")
 
             if actual_path.exists() and actual_path.stat().st_size > 0:
-                print(f"SKIPPED (existing output): {actual_path.relative_to(ROOT)}")
+                print(f"SKIPPED (existing output): {scenario}")
                 skipped += 1
                 continue
 
-            write_atomically(actual_path, output)
+            source_url = source_path.read_text(encoding="utf-8-sig").strip()
+            if not source_url:
+                raise ValueError("Source URL file is empty.")
 
-            print(f"GENERATED: {actual_path.relative_to(ROOT)}")
+            output = extract_price_output(source_url, scenario)
+
+            if expected_path.is_file():
+                expected = json.loads(expected_path.read_text(encoding="utf-8-sig"))
+                if output != expected:
+                    raise ValueError(
+                        "Generated output does not match expected_output.json."
+                    )
+
+            write_atomically(actual_path, output)
+            print(f"PASS: {scenario}")
             generated += 1
 
         except Exception as exc:
-            print(f"FAILED: {source_path.relative_to(ROOT)}")
+            print(f"FAILED: {scenario}")
             print(f"  {type(exc).__name__}: {exc}")
             failed += 1
 
     print()
-    print(f"Source files: {len(source_files)}")
-    print(f"Generated:    {generated}")
-    print(f"Skipped:      {skipped}")
-    print(f"Failed:       {failed}")
+    print(f"Scenarios: {len(EXPECTED_PRICE)}")
+    print(f"Generated: {generated}")
+    print(f"Skipped:   {skipped}")
+    print(f"Failed:    {failed}")
 
     return 1 if failed else 0
 
 
 if __name__ == "__main__":
     raise SystemExit(main())
-
