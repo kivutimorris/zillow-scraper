@@ -1,0 +1,11 @@
+{
+    "route": "/homes/recently_sold/",
+    "basement": {
+        "hbas": {
+            "value": true
+        },
+        "basu": {
+            "value": true
+        }
+    }
+}
