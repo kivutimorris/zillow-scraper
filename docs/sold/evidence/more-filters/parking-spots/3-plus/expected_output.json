@@ -1,0 +1,8 @@
+{
+  "filter_state": {
+    "parks": {
+      "min": 3
+    }
+  },
+  "route": "/homes/recently_sold/"
+}
