@@ -1,0 +1,11 @@
+{
+  "filter_state": {
+    "gar": {
+      "value": true
+    },
+    "parks": {
+      "min": 3
+    }
+  },
+  "route": "/homes/recently_sold/"
+}
