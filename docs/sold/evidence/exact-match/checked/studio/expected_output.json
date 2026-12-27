@@ -1,0 +1,9 @@
+{
+  "route": "/homes/recently_sold/",
+  "filter_state": {
+    "beds": {
+      "min": 0,
+      "max": 0
+    }
+  }
+}
