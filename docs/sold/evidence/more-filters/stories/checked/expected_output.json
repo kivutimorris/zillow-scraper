@@ -1,0 +1,10 @@
+{
+    "evidence_id": "G9-SOLD-MORE-FILTERS-STORIES-1.0",
+    "scenario": "checked",
+    "route": "/homes/recently_sold/",
+    "stories": {
+        "sto": {
+            "value": true
+        }
+    }
+}
