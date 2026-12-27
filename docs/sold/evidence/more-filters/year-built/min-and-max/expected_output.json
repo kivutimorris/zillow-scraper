@@ -1,0 +1,9 @@
+{
+  "filter_state": {
+    "built": {
+      "max": 2025,
+      "min": 2020
+    }
+  },
+  "route": "/homes/recently_sold/"
+}
