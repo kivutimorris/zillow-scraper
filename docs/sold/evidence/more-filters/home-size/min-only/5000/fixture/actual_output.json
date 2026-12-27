@@ -1,0 +1,8 @@
+{
+  "filter_state": {
+    "sqft": {
+      "min": 5000
+    }
+  },
+  "route": "/homes/recently_sold/"
+}
