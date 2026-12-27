@@ -1,39 +1,41 @@
-# G9 Sold More Filters — Basement
+# G9-SOLD-MORE-FILTERS-BASEMENT-1.0
 
-**Evidence ID:** `G9-SOLD-MORE-FILTERS-BASEMENT-1.0`  
+## Basement Filter URL-State Evidence
+
 **Category:** Sold  
 **Filter group:** More Filters  
 **Filter:** Basement  
 **Route:** `/homes/recently_sold/`  
 **Status:** VALIDATED  
-**Test result:** 29 passed in 0.67s
+**Latest test result:** `57 passed in 0.95s`
 
 ---
 
 ## 1. Purpose
 
-This evidence project documents how Zillow represents the Basement filter in the URL state for Sold property searches.
+This evidence documents how Zillow's Basement filter is represented in the URL when searching recently sold properties.
 
-It verifies the relationship between the parent **Has basement** checkbox and its two child options:
+The evidence covers:
 
-- Finished
-- Unfinished
+- The default unchecked state.
+- Finished basement selection.
+- Unfinished basement selection.
+- Simultaneous selection of Finished and Unfinished.
+- The relationship between the parent checkbox and its child options.
+- The URL-state keys and their Boolean values.
+- Expected-versus-actual output validation.
 
-The evidence records four distinct UI states, their corresponding URL parameters, and the extracted basement-specific state.
+The purpose is to establish a reproducible reference for the Sold filter implementation.
 
-The objective is to establish a reproducible reference for future implementation of the Sold search filters.
+## 2. Source Evidence
 
-## 2. Source evidence
+**HTML source:**
 
-The source HTML reference is:
+`docs/sold/html_snippets/basement.html`
 
-```text
-docs/sold/html_snippets/basement.html
-```
+The HTML identifies the following controls:
 
-The observed controls are:
-
-| UI control | HTML checkbox ID | URL key |
+| Control | HTML ID | URL key |
 |---|---|---|
 | Has basement | `basementFilters` | `hbas` |
 | Finished | `basementFilters-subcategory_isBasementFinished` | `basf` |
@@ -41,180 +43,242 @@ The observed controls are:
 
 The parent checkbox is unchecked by default.
 
-Checking **Has basement** reveals the Finished and Unfinished child options.
+Checking **Has basement** reveals the two child options:
 
-The HTML establishes the control labels and checkbox identifiers. The captured Zillow URLs establish the observed URL-state behavior.
+- Finished
+- Unfinished
 
-## 3. Scenario inventory
+The child options are independent checkboxes. Both can be selected simultaneously.
 
-Four scenarios are included.
+The HTML establishes the control labels and structure. Captured Zillow URLs establish the URL-state behavior.
 
-| Scenario | UI state | `hbas` | `basf` | `basu` |
-|---|---|---|---|---|
-| `default-unchecked` | Has basement unchecked | Omitted | Omitted | Omitted |
-| `finished` | Has basement + Finished | `true` | `true` | Omitted |
-| `unfinished` | Has basement + Unfinished | `true` | Omitted | `true` |
-| `finished-and-unfinished` | Has basement + both options | `true` | `true` | `true` |
+## 3. URL-State Findings
 
-### 3.1 Default unchecked
+All four scenarios use:
 
-Scenario:
+`/homes/recently_sold/`
 
-```text
-default-unchecked
-```
+The relevant URL-state keys are:
 
-Observed state:
-
-```json
-{}
-```
-
-None of the three basement-related keys is present in the URL's `filterState`.
-
-This scenario represents the default unchecked state. It is not a selected parent-only state.
-
-### 3.2 Finished
-
-Scenario:
-
-```text
-finished
-```
-
-Observed state:
-
-```json
-{
-    "hbas": {
-        "value": true
-    },
-    "basf": {
-        "value": true
-    }
-}
-```
-
-The parent Has basement key and Finished key are present.
-
-The Unfinished key is omitted.
-
-### 3.3 Unfinished
-
-Scenario:
-
-```text
-unfinished
-```
-
-Observed state:
-
-```json
-{
-    "hbas": {
-        "value": true
-    },
-    "basu": {
-        "value": true
-    }
-}
-```
-
-The parent Has basement key and Unfinished key are present.
-
-The Finished key is omitted.
-
-### 3.4 Finished and Unfinished
-
-Scenario:
-
-```text
-finished-and-unfinished
-```
-
-Observed state:
-
-```json
-{
-    "hbas": {
-        "value": true
-    },
-    "basf": {
-        "value": true
-    },
-    "basu": {
-        "value": true
-    }
-}
-```
-
-All three keys are present with boolean `true` values.
-
-This confirms the captured state where both child options are selected.
-
-## 4. URL-state observations
-
-### 4.1 Route
-
-All four source URLs use:
-
-```text
-/homes/recently_sold/
-```
-
-### 4.2 URL keys
-
-| Key | Observed association | Value |
+| Key | Meaning | Selected representation |
 |---|---|---|
 | `hbas` | Has basement | `{"value": true}` |
 | `basf` | Finished | `{"value": true}` |
 | `basu` | Unfinished | `{"value": true}` |
 
-### 4.3 Omitted keys
+### 3.1 Default unchecked
 
-Unselected basement options are represented by omitted keys in the captured URLs.
+When Has basement is unchecked:
 
-The observed behavior is:
+- `hbas` is omitted.
+- `basf` is omitted.
+- `basu` is omitted.
 
-- Default unchecked: all three keys omitted.
-- Finished: `basu` omitted.
-- Unfinished: `basf` omitted.
-- Both selected: no basement keys omitted.
+Expected basement state:
 
-The evidence does not replace omitted keys with explicit `false`, `null`, or empty objects.
+```json
+{}
+```
 
-### 4.4 Parent-only state
+This is the observed default state. It is not a separate parent-only selection.
 
-No separate parent-only URL state is included.
+### 3.2 Finished
 
-The captured evidence establishes the default unchecked state and the three selected child-option combinations. It does not establish a distinct URL representation for Has basement selected while both child options remain unchecked.
-
-No additional behavior is inferred beyond the captured URLs.
-
-### 4.5 Shared filter state
-
-All four supplied source URLs also contain the Year Built filter:
+When Has basement and Finished are selected:
 
 ```json
 {
-    "built": {
-        "max": 2025,
-        "min": 2020
-    }
+  "hbas": {
+    "value": true
+  },
+  "basf": {
+    "value": true
+  }
 }
 ```
 
-This filter is retained in the original source URLs but excluded from the basement-specific actual outputs.
+`basu` is omitted.
 
-The source URLs also contain geographic and map-state information. Those unrelated values are not part of the basement comparison.
+### 3.3 Unfinished
 
-## 5. Directory structure
+When Has basement and Unfinished are selected:
+
+```json
+{
+  "hbas": {
+    "value": true
+  },
+  "basu": {
+    "value": true
+  }
+}
+```
+
+`basf` is omitted.
+
+### 3.4 Finished and Unfinished
+
+When both child options are selected:
+
+```json
+{
+  "hbas": {
+    "value": true
+  },
+  "basf": {
+    "value": true
+  },
+  "basu": {
+    "value": true
+  }
+}
+```
+
+This confirms that Finished and Unfinished can both be selected.
+
+## 4. Scenario Inventory
+
+Four scenarios are registered in the independent test manifest.
+
+| Scenario | `hbas` | `basf` | `basu` |
+|---|---|---|---|
+| `default-unchecked` | Omitted | Omitted | Omitted |
+| `finished` | `true` | `true` | Omitted |
+| `unfinished` | `true` | Omitted | `true` |
+| `finished-and-unfinished` | `true` | `true` | `true` |
+
+All scenarios use the Sold route:
+
+`/homes/recently_sold/`
+
+The captured URLs also contain a shared `built` filter state:
+
+```json
+{
+  "max": 2025,
+  "min": 2020
+}
+```
+
+This state is outside the scope of this evidence. The generator extracts only the Basement keys and intentionally excludes `built` and unrelated geographic state.
+
+## 5. Expected Output Structure
+
+Each scenario has an independently defined expected output.
+
+Example:
+
+```json
+{
+  "route": "/homes/recently_sold/",
+  "basement": {
+    "hbas": {
+      "value": true
+    },
+    "basf": {
+      "value": true
+    }
+  }
+}
+```
+
+The `default-unchecked` scenario has an empty `basement` object:
+
+```json
+{
+  "route": "/homes/recently_sold/",
+  "basement": {}
+}
+```
+
+Expected outputs are generated from the independent scenario manifest, not copied from actual adapter output.
+
+## 6. Actual Output Generation
+
+`generate_outputs.py` extracts the relevant state from each captured Zillow URL using:
+
+`filter.functions.url_state_adapter.extract_search_query_state`
+
+The generator:
+
+1. Reads each scenario's `source_url.txt`.
+2. Validates HTTPS and the Zillow hostname.
+3. Checks the expected Sold route.
+4. Requires exactly one `searchQueryState` parameter.
+5. Extracts the decoded search state.
+6. Retains only `hbas`, `basf`, and `basu`.
+7. Compares the extracted state against the independent scenario manifest.
+8. Writes `fixture/actual_output.json`.
+9. Preserves existing populated outputs unless `--overwrite` is explicitly supplied.
+
+Writes use a temporary file followed by replacement to avoid partially written output files.
+
+The generator does not create or modify expected outputs.
+
+## 7. Expected Output Generation
+
+`generate_expected_outputs.py` creates each scenario's `expected_output.json` from the independent `SCENARIOS` manifest in `conftest.py`.
+
+It:
+
+- Uses the registered scenario definitions.
+- Includes the expected route.
+- Includes only the Basement state.
+- Preserves omitted keys.
+- Skips existing expected files unless `--overwrite` is explicitly supplied.
+- Writes files atomically.
+
+This keeps expected values independent from the URL adapter's actual output.
+
+## 8. Test Coverage
+
+The test suite validates the evidence files and their consistency.
+
+The latest local validation result is:
+
+```text
+57 passed in 0.95s
+```
+
+The suite covers:
+
+| Validation area | Coverage |
+|---|---|
+| Scenario directory inventory | Exactly four registered scenarios |
+| Source URL files | All four scenarios |
+| Expected output files | All four scenarios |
+| Actual output files | All four scenarios |
+| JSON validity | Expected and actual outputs |
+| Expected output versus manifest | All four scenarios |
+| Actual output versus manifest | All four scenarios |
+| Expected versus actual output | All four scenarios |
+| Route validation | Expected and actual outputs |
+| Basement key scope | Expected and actual outputs |
+| Boolean value validation | Expected and actual outputs |
+
+The directory inventory excludes the known Python and pytest cache directories:
+
+- `__pycache__`
+- `.pytest_cache`
+
+Other unexpected scenario directories remain detectable.
+
+### Run the tests
+
+From the Basement evidence directory:
+
+```powershell
+python -m pytest . -v
+```
+
+## 9. Repository Structure
 
 ```text
 basement/
 │
 ├── README.md
 ├── conftest.py
+├── generate_expected_outputs.py
 ├── generate_outputs.py
 ├── test_fixture.py
 │
@@ -243,214 +307,71 @@ basement/
         └── actual_output.json
 ```
 
-Each scenario contains:
+## 10. Published Evidence Verification
 
-| File | Purpose |
+The published repository contains:
+
+- `README.md`
+- `conftest.py`
+- `generate_expected_outputs.py`
+- `generate_outputs.py`
+- `test_fixture.py`
+- Four scenario directories.
+- Four captured source URLs.
+- Four expected output files.
+- Four actual output files.
+
+The published `conftest.py` excludes `.pytest_cache` and `__pycache__` from scenario directory discovery.
+
+All four published expected output files were compared with their corresponding actual output files. Their Git blob SHA values match exactly, confirming byte-for-byte equality.
+
+| Scenario | Expected and actual |
 |---|---|
-| `source_url.txt` | Captured Zillow URL for the scenario |
-| `expected_output.json` | Independently defined expected basement state |
-| `fixture/actual_output.json` | Basement state extracted from the source URL |
+| `default-unchecked` | Exact match |
+| `finished` | Exact match |
+| `unfinished` | Exact match |
+| `finished-and-unfinished` | Exact match |
 
-## 6. Expected and actual output format
+## 11. Scope and Limitations
 
-The output structure is:
-
-```json
-{
-    "route": "/homes/recently_sold/",
-    "basement": {
-        "hbas": {
-            "value": true
-        },
-        "basf": {
-            "value": true
-        }
-    }
-}
-```
-
-For the default unchecked scenario:
-
-```json
-{
-    "route": "/homes/recently_sold/",
-    "basement": {}
-}
-```
-
-The `basement` object contains only the keys relevant to this evidence project.
-
-The `route` field records the extracted search route.
-
-The original source URLs remain the source evidence.
-
-## 7. Generator
-
-File:
-
-```text
-generate_outputs.py
-```
-
-The generator uses the shared URL-state adapter:
-
-```python
-from filter.functions.url_state_adapter import (
-    extract_search_query_state,
-)
-```
-
-It processes the four registered scenarios and performs the following operations:
-
-1. Reads each scenario's `source_url.txt`.
-2. Validates HTTPS.
-3. Validates the Zillow hostname.
-4. Validates the expected Sold route.
-5. Checks that exactly one `searchQueryState` parameter exists.
-6. Extracts the search state using the shared adapter.
-7. Extracts only the `hbas`, `basf`, and `basu` keys.
-8. Compares the extracted state against the independent scenario manifest.
-9. Writes the result to `fixture/actual_output.json`.
-
-### 7.1 Output preservation
-
-Existing populated actual-output files are preserved by default.
-
-Run:
-
-```powershell
-python .\generate_outputs.py
-```
-
-To intentionally replace existing actual outputs:
-
-```powershell
-python .\generate_outputs.py --overwrite
-```
-
-The generator does not create or overwrite `expected_output.json`.
-
-## 8. Test configuration
-
-File:
-
-```text
-conftest.py
-```
-
-The independent scenario manifest is:
-
-```python
-SCENARIOS = {
-    "default-unchecked": {},
-
-    "finished": {
-        "hbas": {"value": True},
-        "basf": {"value": True},
-    },
-
-    "unfinished": {
-        "hbas": {"value": True},
-        "basu": {"value": True},
-    },
-
-    "finished-and-unfinished": {
-        "hbas": {"value": True},
-        "basf": {"value": True},
-        "basu": {"value": True},
-    },
-}
-```
-
-The configuration provides:
-
-- Evidence root and project root paths.
-- Expected route.
-- Scenario names and directories.
-- Source URL loading.
-- URL-state extraction.
-- Basement-specific state extraction.
-- Independent expected-state definitions.
-
-Only basement-specific keys are compared. The shared Year Built filter and unrelated geographic state are excluded from that comparison.
-
-## 9. Test suite
-
-File:
-
-```text
-test_fixture.py
-```
-
-The suite validates the following:
-
-| Test | Validation |
-|---|---|
-| `test_exactly_four_scenario_directories` | Only the four registered scenario directories exist |
-| `test_source_url_exists` | Every scenario has a non-empty source URL |
-| `test_actual_output_exists` | Every scenario has an actual output file |
-| `test_actual_output_is_valid_json` | Actual outputs contain valid JSON |
-| `test_actual_output_route` | Every output uses the expected Sold route |
-| `test_actual_output_has_only_basement_keys` | Outputs contain no unrelated basement keys |
-| `test_actual_output_matches_manifest` | Extracted states match the independent manifest |
-| `test_basement_values_are_boolean_true` | Selected filter values retain boolean `true` types |
-
-The parameterized tests execute against all four scenarios.
-
-## 10. Validation result
-
-Test command:
-
-```powershell
-python -m pytest . -v
-```
-
-<pre>
-29 passed in 0.67s
-</pre>
-
-**Validation outcome: PASS**
-
-The local test run confirms:
-
-- All four scenarios are registered.
-- All four source URLs are present.
-- All four actual output files are present.
-- JSON outputs are valid.
-- All outputs use `/homes/recently_sold/`.
-- Basement-specific keys match the independent manifest.
-- Selected values retain boolean types.
-- Omitted keys remain omitted.
-
-## 11. Scope and limitations
-
-This evidence project documents only the Basement filter for Sold searches.
-
-It does not implement the production filter behavior.
+This evidence establishes the observed URL-state behavior for the four captured scenarios.
 
 It does not establish:
 
-- A distinct parent-only selected URL state.
-- Behavior for other property-search categories.
-- Whether Zillow will retain these URL keys unchanged in future releases.
-- The meaning of unrelated filter keys.
+- A separate parent-only selection state.
+- Whether Zillow applies additional server-side filtering beyond the observed URL state.
+- The behavior of other Basement-related controls not represented in the captured scenarios.
+- The behavior of Basement filters on Sale or Rent routes.
 
-The captured source URLs include other active search conditions, including Year Built. These conditions are intentionally excluded from basement-specific output comparisons.
+The shared `built` filter and geographic URL state are intentionally excluded from the Basement output.
 
-## 12. Final status
+## 12. Acceptance Criteria
+
+The evidence is considered validated because:
+
+- [x] The HTML source identifies the relevant controls.
+- [x] The default unchecked state is documented.
+- [x] Finished selection is documented.
+- [x] Unfinished selection is documented.
+- [x] Simultaneous Finished and Unfinished selection is documented.
+- [x] The URL keys are identified.
+- [x] The expected outputs are independently defined.
+- [x] Actual outputs are extracted from captured URLs.
+- [x] Expected and actual outputs match for all four scenarios.
+- [x] The test suite passes all 57 tests.
+- [x] Published scenario files have been verified.
+
+## 13. Final Status
 
 **Evidence ID:** `G9-SOLD-MORE-FILTERS-BASEMENT-1.0`
 
-**Category:** Sold → More Filters → Basement
+**Category:** Sold  
+**Filter group:** More Filters  
+**Filter:** Basement  
+**Scenarios:** 4  
+**Latest validation:** 57 passed in 0.95s  
+**Expected/actual comparison:** 4 of 4 exact matches  
+**Publication status:** Published and audited  
+**Evidence status:** VALIDATED
 
-**Scenarios:** 4
-
-**Expected route:** `/homes/recently_sold/`
-
-**Test result:** 29 passed in 0.67s
-
-**Status:** VALIDATED
-
-The four captured scenarios establish the observed URL-state representation for the default unchecked state, Finished, Unfinished, and both child options selected.
-
-This evidence is ready to serve as a reference for future implementation and regression testing of the Sold Basement filter.
+This evidence is ready to serve as the reference for implementing and testing the Sold Basement filter.
