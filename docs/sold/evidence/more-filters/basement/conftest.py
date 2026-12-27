@@ -63,15 +63,15 @@ def scenario_names():
     """Return the registered scenario names."""
     return set(SCENARIOS)
 
-
-@pytest.fixture(scope="session")
+@pytest.fixture
 def scenario_directories():
-    """Discover scenario directories, excluding Python cache."""
     return {
         path.name
         for path in EVIDENCE_ROOT.iterdir()
-        if path.is_dir() and path.name != "__pycache__"
+        if path.is_dir()
+        and path.name not in {"__pycache__", ".pytest_cache"}
     }
+
 
 
 @pytest.fixture(scope="session")
