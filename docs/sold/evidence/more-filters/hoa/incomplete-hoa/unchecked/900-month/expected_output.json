@@ -1,0 +1,11 @@
+{
+  "filter_state": {
+    "hoa": {
+      "max": 900
+    },
+    "nohoa": {
+      "value": false
+    }
+  },
+  "route": "/homes/recently_sold/"
+}
