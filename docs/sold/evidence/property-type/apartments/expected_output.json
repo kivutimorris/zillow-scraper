@@ -1,0 +1,23 @@
+{
+  "route": "/homes/recently_sold/",
+  "filter_state": {
+    "sf": {
+      "value": false
+    },
+    "tow": {
+      "value": false
+    },
+    "mf": {
+      "value": false
+    },
+    "con": {
+      "value": false
+    },
+    "land": {
+      "value": false
+    },
+    "manu": {
+      "value": false
+    }
+  }
+}
