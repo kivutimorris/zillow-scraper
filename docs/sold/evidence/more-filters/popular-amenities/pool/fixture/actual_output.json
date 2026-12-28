@@ -1,0 +1,10 @@
+{
+  "evidence_id": "G9-SOLD-MORE-FILTERS-POPULAR-AMENITIES-1.0",
+  "popular_amenities": {
+    "pool": {
+      "value": true
+    }
+  },
+  "route": "/homes/recently_sold/",
+  "scenario": "pool"
+}
