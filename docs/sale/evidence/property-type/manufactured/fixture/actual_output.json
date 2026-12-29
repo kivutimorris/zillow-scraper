@@ -1,0 +1,26 @@
+{
+  "route": "/homes/for_sale/",
+  "filter_state": {
+    "tow": {
+      "value": false
+    },
+    "mf": {
+      "value": false
+    },
+    "land": {
+      "value": false
+    },
+    "apa": {
+      "value": false
+    },
+    "con": {
+      "value": false
+    },
+    "apco": {
+      "value": false
+    },
+    "sf": {
+      "value": false
+    }
+  }
+}
