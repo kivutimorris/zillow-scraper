@@ -1,0 +1,11 @@
+{
+  "route": "/homes/for_sale/",
+  "filter_state": {
+    "hoa": {
+      "max": 1000
+    },
+    "nohoa": {
+      "value": false
+    }
+  }
+}
