@@ -1,0 +1,8 @@
+{
+  "route": "/homes/for_sale/",
+  "filter_state": {
+    "mcdp": {
+      "value": 30000
+    }
+  }
+}
