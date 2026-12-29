@@ -1,0 +1,9 @@
+{
+  "route": "/homes/for_sale/",
+  "filterState": {
+    "beds": {
+      "min": 4,
+      "max": 4
+    }
+  }
+}
