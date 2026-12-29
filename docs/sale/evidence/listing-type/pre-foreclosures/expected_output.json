@@ -1,0 +1,23 @@
+{
+  "route": "/homes/for_sale/",
+  "filter_state": {
+    "fsba": {
+      "value": false
+    },
+    "fsbo": {
+      "value": false
+    },
+    "nc": {
+      "value": false
+    },
+    "fore": {
+      "value": false
+    },
+    "auc": {
+      "value": false
+    },
+    "pf": {
+      "value": true
+    }
+  }
+}
