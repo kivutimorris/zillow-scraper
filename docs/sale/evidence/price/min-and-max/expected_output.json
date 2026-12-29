@@ -1,0 +1,9 @@
+{
+  "route": "/homes/for_sale/",
+  "filter_state": {
+    "price": {
+      "max": 10000,
+      "min": 5000
+    }
+  }
+}
