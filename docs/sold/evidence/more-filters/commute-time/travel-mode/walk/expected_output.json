@@ -1,0 +1,18 @@
+{
+  "route": "/homes/recently_sold/",
+  "filter_state": {
+    "comDest": {
+      "value": "35 Dollar Massage, E Ridge Rd, Rochester, NY"
+    },
+    "comTime": {
+      "value": "rushHour"
+    },
+    "comMode": {
+      "value": "walking"
+    }
+  },
+  "top_level": {
+    "commuteLat": 43.20234,
+    "commuteLng": -77.5671
+  }
+}
