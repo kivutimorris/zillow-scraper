@@ -1,0 +1,25 @@
+{
+  "route": "/homes/for_sale/",
+  "search_query_state": {
+    "pagination": {},
+    "isMapVisible": true,
+    "mapBounds": {
+      "west": -89.68675690103169,
+      "east": -69.82347565103169,
+      "south": 25.358706695890323,
+      "north": 59.10536750039452
+    },
+    "usersSearchTerm": "",
+    "filterState": {
+      "sort": {
+        "value": "globalrelevanceex"
+      },
+      "sqft": {
+        "max": 3500
+      }
+    },
+    "isListVisible": true,
+    "mapZoom": 5,
+    "listPriceActive": true
+  }
+}
