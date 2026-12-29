@@ -48,7 +48,9 @@ SCENARIOS = {
         "comTime": {"value": "rushHour"},
         "comMode": {"value": "biking"},
     },
-    "travel-mode/drive": {},
+    "travel-mode/drive": {
+        "comTime": {"value": "rushHour"},
+    },
     "travel-mode/transit": {
         "comTime": {"value": "rushHour"},
         "comMode": {"value": "transit"},
