@@ -1,300 +1,362 @@
-# G9-RENT-COMMUTE-TIME-1.0
+# G9-SOLD-COMMUTE-TIME-1.0
 
-**Status:** VALIDATED  
-**Date:** 2026-12-26  
-**Category:** Rent — More Filters — Commute Time
+## Sold Commute Time — URL-State Evidence Record
+
+**Category:** Sold  
+**Zillow route:** `/homes/recently_sold/`  
+**Evidence scope:** Commute destination, maximum travel time, time of day, and travel mode  
+**Scenarios captured:** 13  
+**Fixture validation:** 59 passed, 0 failed
+
+---
 
 ## 1. Purpose
 
-Document the observed Zillow Rent URL-state behavior for the Commute Time filter.
+This evidence record documents the observed Zillow URL state for the Commute Time filter on the Sold property search page.
 
-This evidence covers:
+The objective is to establish a reproducible reference for:
 
-- Selected commute destination.
-- Maximum travel time.
-- Time of day.
-- Travel mode.
-- Destination coordinates stored outside `filterState`.
+- Commute destination selection.
+- Maximum travel-time options.
+- Time-of-day options.
+- Travel-mode options.
+- The location of commute coordinates in `searchQueryState`.
+- Differences and overlaps between captured scenarios.
 
-The purpose is to establish a reproducible reference for the observed URL state, not to authorize application or shared-adapter changes.
+The record is based on the 13 original URL captures in this directory. The captures are preserved as originally collected.
 
-## 2. Evidence Scope
+## 2. Evidence structure
 
-A total of **13 scenarios** were captured and validated.
+The evidence directory contains the following scenario groups:
 
-| Group | Scenarios | Count |
-|---|---|---:|
-| Destination | selected | 1 |
-| Maximum travel time | Any, 15, 30, 45, 60 minutes | 5 |
-| Time of day | Now, Off-peak, Rush hour | 3 |
-| Travel mode | Drive, Transit, Walk, Bike | 4 |
-| **Total** | | **13** |
+```text
+commute-time/
+├── README.md
+├── create_expected_outputs.py
+├── generate_outputs.py
+├── test_fixture.py
+├── destination/
+│   └── selected/
+├── max-travel-time/
+│   ├── any/
+│   ├── 15-min/
+│   ├── 30-min/
+│   ├── 45-min/
+│   └── 60-min/
+├── time-of-day/
+│   ├── now/
+│   ├── off-peak/
+│   └── rush-hour/
+└── travel-mode/
+    ├── bike/
+    ├── drive/
+    ├── transit/
+    └── walk/
+```
 
-All 13 source URLs use:
+Each scenario directory contains:
 
-- Host: `www.zillow.com`
-- Route: `/homes/for_rent/`
-- A shared selected destination: `35 Mm Pictures, Lear Rd, Avon Lake, OH`
-- Destination coordinates:
-  - Latitude: `41.505985`
-  - Longitude: `-81.98806`
+- `source_url.txt` — original captured Zillow URL.
+- `expected_output.json` — independently defined expected scoped URL state.
+- `fixture/actual_output.json` — state extracted from the original URL using the shared adapter.
 
-Shared unrelated filter state, including the `fr` flag, is excluded from the scoped commute outputs.
+## 3. Common observed state
 
-## 3. Confirmed URL-State Mapping
+All 13 captures use the Sold route:
 
-### 3.1 Destination
+```text
+/homes/recently_sold/
+```
 
-The selected destination is stored in:
-
-`filterState.comDest.value`
-
-The selected destination in this scenario set is:
-
-`35 Mm Pictures, Lear Rd, Avon Lake, OH`
-
-Coordinates are stored at the top level of `searchQueryState`, not inside `filterState`:
-
-| Field | Observed value |
-|---|---:|
-| `commuteLat` | `41.505985` |
-| `commuteLng` | `-81.98806` |
-
-Both coordinate fields are retained in the evidence output.
-
-### 3.2 Maximum travel time
-
-The maximum travel-time key is:
-
-`filterState.comMax.value`
-
-| UI selection | Observed URL state |
-|---|---|
-| Any | `comMax` omitted |
-| 15 min | `{"value": 15}` |
-| 30 min | `{"value": 30}` |
-| 45 min | `{"value": 45}` |
-| 60 min | `{"value": 60}` |
-
-The Any scenario omits `comMax`; it does not encode an explicit `false`, `null`, or empty value.
-
-### 3.3 Time of day
-
-The time-of-day key is:
-
-`filterState.comTime.value`
-
-| UI selection | Observed URL state |
-|---|---|
-| Now | `comTime` omitted |
-| Off-peak | `{"value": "offPeak"}` |
-| Rush hour | `{"value": "rushHour"}` |
-
-The Now scenario omits `comTime`. Do not replace this omission with an assumed explicit default value.
-
-### 3.4 Travel mode
-
-The travel-mode key is:
-
-`filterState.comMode.value`
-
-| UI selection | Observed URL state |
-|---|---|
-| Drive | `comMode` omitted |
-| Transit | `{"value": "transit"}` |
-| Walk | `{"value": "walking"}` |
-| Bike | `{"value": "biking"}` |
-
-The Drive scenario does not contain an explicit `comMode` value.
-
-**Important scenario limitation:** All four travel-mode captures contain `comTime.value = "rushHour"`. Therefore, these captures establish the observed mode values in the Rush-hour context, not isolated travel-mode behavior under Now.
-
-## 4. Scenario Inventory
-
-| Scenario | Confirmed commute state |
-|---|---|
-| `destination/selected` | Destination and coordinates |
-| `max-travel-time/any` | Destination and coordinates; `comMax` omitted |
-| `max-travel-time/15-min` | `comMax.value = 15` |
-| `max-travel-time/30-min` | `comMax.value = 30` |
-| `max-travel-time/45-min` | `comMax.value = 45` |
-| `max-travel-time/60-min` | `comMax.value = 60` |
-| `time-of-day/now` | `comTime` omitted |
-| `time-of-day/off-peak` | `comTime.value = "offPeak"` |
-| `time-of-day/rush-hour` | `comTime.value = "rushHour"` |
-| `travel-mode/drive` | `comTime.value = "rushHour"`; `comMode` omitted |
-| `travel-mode/transit` | `comTime.value = "rushHour"`; `comMode.value = "transit"` |
-| `travel-mode/walk` | `comTime.value = "rushHour"`; `comMode.value = "walking"` |
-| `travel-mode/bike` | `comTime.value = "rushHour"`; `comMode.value = "biking"` |
-
-The destination and coordinate fields are retained in the relevant scenario outputs.
-
-## 5. Rent UI Evidence
-
-The Rent Commute Time HTML snippet confirms the presence of:
-
-- Destination autocomplete labelled `Commute location`.
-- Destination input placeholder: `Enter address, city, state and ZIP code`.
-- Travel-mode control with Drive, Transit, Walk, and Bike options.
-- Time-of-day control with Now, Rush hour, and Off-peak options.
-- Maximum travel-time options: Any, 60 min, 45 min, 30 min, and 15 min.
-
-Relevant DOM identifiers:
-
-- `commuteMode`
-- `commuteTimeOfDay`
-
-These HTML observations establish the UI labels, options, and control identifiers. They do not independently establish URL-state mappings. Those mappings are based on captured URL evidence.
-
-## 6. Commute API Observation
-
-A separate Rent network capture documented a commute request:
-
-**Method:** `PUT`  
-**Endpoint:** `/api/search/fetch-commute`  
-**Status:** `200 OK`
-
-The observed request payload contained:
-
-- Destination latitude: `34.392136`
-- Destination longitude: `-103.32801`
-- Maximum time: `15`
-- Mode: `driving`
-- Time of day: `now`
-
-The response contained a `commute.view` object with geographic bounds and a WKT polygon.
-
-This API capture uses a different destination from the 13 Avon Lake URL scenarios. It is supplementary network evidence and must not be merged into those fixtures.
-
-The response demonstrates that the endpoint returned commute-view data for this request. It does not establish the underlying routing provider or algorithm.
-
-## 7. Output Schema
-
-Each generated `actual_output.json` uses this structure:
+All captures contain the same commute destination:
 
 ```json
 {
-  "route": "/homes/for_rent/",
-  "filter_state": {
-    "comDest": {
-      "value": "35 Mm Pictures, Lear Rd, Avon Lake, OH"
-    }
-  },
-  "top_level": {
-    "commuteLat": 41.505985,
-    "commuteLng": -81.98806
+  "comDest": {
+    "value": "35 Dollar Massage, E Ridge Rd, Rochester, NY"
   }
 }
 ```
 
-The example illustrates the destination scenario. Other scenarios include `comMax`, `comTime`, and `comMode` only when present in their captured URL state.
+The coordinates are stored at the top level of `searchQueryState`, outside `filterState`:
 
-The output preserves:
+```json
+{
+  "commuteLat": 43.20234,
+  "commuteLng": -77.5671
+}
+```
 
-- Omitted keys as omitted keys.
-- Numeric values as numbers.
-- String values as strings.
-- Top-level coordinate fields separately from `filterState`.
+### Relevant URL-state keys
 
-Unrelated filter state is excluded from the scoped commute evidence.
+| Key | Location | Observed purpose |
+|---|---|---|
+| `comDest` | `filterState` | Commute destination |
+| `comMax` | `filterState` | Maximum travel time |
+| `comTime` | `filterState` | Time-of-day selection |
+| `comMode` | `filterState` | Travel mode |
+| `commuteLat` | Top level | Destination latitude |
+| `commuteLng` | Top level | Destination longitude |
 
-## 8. Generator and Test Validation
+## 4. The 13 observed scenarios
 
-### Generator
+The following table records the scoped state observed in each original capture.
 
-`generate_outputs.py` uses the shared URL-state adapter:
+| Scenario | `comMax` | `comTime` | `comMode` |
+|---|---:|---|---|
+| Destination — Selected | `15` | Omitted | Omitted |
+| Maximum — Any | Omitted | Omitted | Omitted |
+| Maximum — 15 min | `15` | Omitted | Omitted |
+| Maximum — 30 min | `30` | Omitted | Omitted |
+| Maximum — 45 min | `45` | Omitted | Omitted |
+| Maximum — 60 min | `60` | Omitted | Omitted |
+| Time — Now | Omitted | Omitted | Omitted |
+| Time — Off-peak | Omitted | `offPeak` | Omitted |
+| Time — Rush-hour | Omitted | `rushHour` | Omitted |
+| Mode — Bike | Omitted | `rushHour` | `biking` |
+| Mode — Drive | Omitted | `rushHour` | Omitted |
+| Mode — Transit | Omitted | `rushHour` | `transit` |
+| Mode — Walk | Omitted | `rushHour` | `walking` |
 
-`filter.functions.url_state_adapter.extract_search_query_state`
+Every scenario also contains the common `comDest` value and top-level coordinates documented above.
+
+### 4.1 Maximum travel time
+
+Observed values:
+
+- Any: `comMax` omitted.
+- 15 minutes: `comMax.value = 15`.
+- 30 minutes: `comMax.value = 30`.
+- 45 minutes: `comMax.value = 45`.
+- 60 minutes: `comMax.value = 60`.
+
+The destination-selected capture also contains `comMax.value = 15`.
+
+### 4.2 Time of day
+
+Observed values:
+
+- Now: `comTime` omitted.
+- Off-peak: `comTime.value = "offPeak"`.
+- Rush-hour: `comTime.value = "rushHour"`.
+
+### 4.3 Travel mode
+
+Observed values:
+
+| Mode | Captured value |
+|---|---|
+| Bike | `"biking"` |
+| Drive | Omitted |
+| Transit | `"transit"` |
+| Walk | `"walking"` |
+
+All four travel-mode captures contain:
+
+```json
+{
+  "comTime": {
+    "value": "rushHour"
+  }
+}
+```
+
+Drive therefore differs from the other three modes by the absence of `comMode`, not by the absence of `comTime`.
+
+## 5. Important baseline differences
+
+These observations must be preserved when implementing or testing the Sold Commute Time filter.
+
+### 5.1 Destination selection overlaps with 15 minutes
+
+The `destination/selected` capture contains:
+
+```json
+{
+  "comMax": {
+    "value": 15
+  }
+}
+```
+
+Its scoped state is identical to `max-travel-time/15-min`.
+
+This overlap is an observed capture result. It must not be silently normalized into a destination-only state.
+
+### 5.2 Any and Now use omitted keys
+
+The captures for:
+
+- `max-travel-time/any`
+- `time-of-day/now`
+
+do not contain their respective optional keys.
+
+The evidence represents these states through key omission, not `null`, an empty string, or an invented default value.
+
+### 5.3 All travel modes include Rush-hour
+
+The Bike, Drive, Transit, and Walk captures all include:
+
+```json
+{
+  "comTime": {
+    "value": "rushHour"
+  }
+}
+```
+
+This means the captured travel-mode scenarios are not isolated mode-only states.
+
+### 5.4 Drive omits `comMode`
+
+The Drive capture contains `comDest` and `comTime`, but no `comMode`.
+
+Do not invent a `"drive"` value. The evidence only establishes that the key is absent in this capture.
+
+### 5.5 Coordinates are top-level values
+
+`commuteLat` and `commuteLng` belong to the top level of `searchQueryState`, not inside `filterState`.
+
+The extraction and expected-output structure must preserve this distinction.
+
+## 6. Extraction method
+
+Actual outputs are generated using the shared adapter:
+
+```text
+filter/functions/url_state_adapter.py
+```
+
+The extraction function is:
+
+```python
+extract_search_query_state(url)
+```
 
 The generator:
 
 1. Reads each scenario's `source_url.txt`.
-2. Validates HTTPS, Zillow hostname, route, and query state.
-3. Extracts the captured search state.
-4. Scopes the output to the commute-related fields.
-5. Retains top-level destination coordinates.
-6. Writes `fixture/actual_output.json` atomically.
-7. Preserves existing populated outputs and replaces zero-byte placeholders.
+2. Validates the HTTPS Zillow URL and expected Sold route.
+3. Extracts `searchQueryState` through the shared adapter.
+4. Selects the four relevant commute filter keys:
+   - `comDest`
+   - `comMax`
+   - `comTime`
+   - `comMode`
+5. Selects the two top-level coordinate keys:
+   - `commuteLat`
+   - `commuteLng`
+6. Writes the scoped state to `fixture/actual_output.json`.
 
-### Tests
+The actual-output structure is:
 
-The category test suite validates the source URL state, expected fixtures, generated outputs, route, field values, types, and omission behavior.
-
-Validation results:
-
-| Validation | Result |
-|---|---:|
-| Scenarios | 13 |
-| Expected-output comparisons | 13 passed |
-| Pytest checks | 79 passed |
-| Pytest failures | 0 |
-| Python compilation | Passed |
-
-Executed commands:
-
-```powershell
-python -m pytest . -v
-python -m py_compile .\generate_outputs.py .\conftest.py .\test_fixture.py
+```json
+{
+  "route": "/homes/recently_sold/",
+  "filter_state": {
+    "comDest": {
+      "value": "35 Dollar Massage, E Ridge Rd, Rochester, NY"
+    },
+    "comTime": {
+      "value": "rushHour"
+    }
+  },
+  "top_level": {
+    "commuteLat": 43.20234,
+    "commuteLng": -77.5671
+  }
+}
 ```
 
-Pytest result:
+The example illustrates the Drive capture's relevant state. Other scenarios contain their own observed optional keys.
+
+Unrelated URL-state values, including map bounds, map zoom, pagination, visibility, sorting, and unrelated property filters, are excluded from the scoped output.
+
+## 7. Expected-output generation
+
+`create_expected_outputs.py` defines the expected state for all 13 scenarios.
+
+Expected outputs are based on the captured observations, not generated from the actual-output fixtures.
+
+The generator protects existing populated expected files by skipping them rather than overwriting them.
+
+This separation preserves the independent comparison between expected and actual results.
+
+## 8. Fixture validation
+
+Tests are implemented in:
 
 ```text
-79 passed in 1.45s
+test_fixture.py
 ```
 
-Independent expected-versus-actual comparison:
+The test suite checks:
+
+- Original source capture existence and basic URL validity.
+- Expected-output existence and contents.
+- Actual-output existence and structure.
+- Exact expected-versus-actual JSON equality.
+- Complete 13-scenario inventory.
+- Consistent commute destination.
+- Drive mode's omitted `comMode` and observed Rush-hour value.
+- Rush-hour values in Bike, Transit, and Walk captures.
+- Destination-selected and 15-minute state equivalence.
+- Omitted optional values for Any and Now.
+- Top-level coordinate placement.
+
+### Validation result
 
 ```text
-Expected files: 13
-Passed: 13
-Failed: 0
+59 passed in 0.89s
 ```
 
-## 9. Limitations and Unverified Behavior
+**Final status: PASS — 59 passed, 0 failed.**
 
-The following must not be inferred from this evidence:
+All 13 actual outputs matched their expected outputs exactly at the time of validation.
 
-1. Travel-mode behavior under Now. All four mode scenarios use Rush hour.
-2. Explicit clearing or resetting of the destination.
-3. Whether omitted values represent universal defaults across all user sessions.
-4. Property-level commute eligibility or result-selection rules.
-5. The routing provider or algorithm.
-6. Behavior for combinations not represented in the captured scenarios.
-7. Whether map bounds or zoom changes are caused exclusively by maximum travel time.
+## 9. Evidence integrity
 
-Map bounds and zoom were observed to vary across some maximum-travel-time captures. They are not included in the scoped commute URL-state output.
+The original `source_url.txt` captures are retained unchanged.
 
-The separate API response contains commute-view bounds and polygon data, but this does not establish all map-rendering or property-eligibility behavior.
+The Drive discrepancy discovered during testing was resolved by correcting the expected output to match the original captured URL, which contains:
 
-## 10. Privacy
+```json
+{
+  "comTime": {
+    "value": "rushHour"
+  }
+}
+```
 
-Raw browser/network captures may contain account-specific identifiers and personal information.
+The actual output was already correct. No source capture or actual-output fixture needed to be changed to resolve that discrepancy.
 
-Do not publish the original unredacted capture. Keep the original private and use a separately redacted copy for any shared evidence. Remove account identifiers, email addresses, session-related values, and other personal data before publication.
+The evidence record deliberately distinguishes:
 
-## 11. Implementation Boundary
+- What the original URLs demonstrate.
+- What the extraction adapter returns.
+- What the expected fixtures assert.
+- What the tests have verified.
 
-This evidence documents observed Rent URL-state behavior only.
+## 10. Scope and limitations
 
-It does not authorize:
+This evidence establishes the 13 captured Sold Commute Time URL states.
 
-- Changes to `filter/functions/url_state_adapter.py`.
-- Changes to Sale G8 F12 commute behavior.
-- Changes to application UI or scraping workflows.
-- Assumptions that Rent and Sale commute behavior are identical.
+It does not establish:
 
-Any implementation change must be separately scoped, reviewed, and tested against the relevant evidence.
+- Every possible combination of commute filters.
+- Whether omitted values are equivalent in all Zillow UI contexts.
+- The complete internal behavior of Zillow's commute API.
+- Whether the observed states remain unchanged after future Zillow updates.
 
-## 12. Final Status
+Any additional behavior should be documented using new source captures and independently validated fixtures.
 
-**G9-RENT-COMMUTE-TIME-1.0 — VALIDATED**
+---
 
-- 13 source URL scenarios documented.
-- 13 expected outputs defined.
-- 13 actual outputs generated.
-- 13 independent fixture comparisons passed.
-- 79 pytest checks passed.
-- Python compilation passed.
-
-The captured evidence is complete for the scenarios listed above, subject to the limitations documented in this README.
+**Evidence ID:** `G9-SOLD-COMMUTE-TIME-1.0`  
+**Category:** Sold  
+**Route:** `/homes/recently_sold/`  
+**Captured scenarios:** 13  
+**Passing tests:** 59  
+**Failing tests:** 0  
+**Evidence status:** Fixture validation passed

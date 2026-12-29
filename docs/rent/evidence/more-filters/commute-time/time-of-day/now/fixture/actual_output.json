@@ -1,12 +1,12 @@
 {
-  "route": "/homes/for_rent/",
+  "route": "/homes/recently_sold/",
   "filter_state": {
     "comDest": {
-      "value": "35 Mm Pictures, Lear Rd, Avon Lake, OH"
+      "value": "35 Dollar Massage, E Ridge Rd, Rochester, NY"
     }
   },
   "top_level": {
-    "commuteLng": -81.98806,
-    "commuteLat": 41.505985
+    "commuteLat": 43.20234,
+    "commuteLng": -77.5671
   }
 }

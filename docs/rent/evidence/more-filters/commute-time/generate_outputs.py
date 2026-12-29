@@ -1,166 +1,172 @@
-﻿import json
-import math
+import argparse
+import json
 import os
 import sys
 import tempfile
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import urlsplit
 
-PROJECT_ROOT = Path(__file__).resolve().parents[5]
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
+ROOT = Path(__file__).resolve().parent
+REPO_ROOT = ROOT.parents[4]
+
+sys.path.insert(0, str(REPO_ROOT))
 
 from filter.functions.url_state_adapter import extract_search_query_state
 
 
-ROOT = Path(__file__).resolve().parent
-ALLOWED_HOSTS = {"www.zillow.com", "zillow.com"}
-EXPECTED_ROUTE = "/homes/for_rent/"
+SCENARIOS = (
+    "destination/selected",
+    "max-travel-time/any",
+    "max-travel-time/15-min",
+    "max-travel-time/30-min",
+    "max-travel-time/45-min",
+    "max-travel-time/60-min",
+    "time-of-day/now",
+    "time-of-day/off-peak",
+    "time-of-day/rush-hour",
+    "travel-mode/bike",
+    "travel-mode/drive",
+    "travel-mode/transit",
+    "travel-mode/walk",
+)
 
-COMMUTE_FILTER_KEYS = {
+EXPECTED_ROUTE = "/homes/recently_sold/"
+
+COMMUTE_FILTER_KEYS = (
     "comDest",
     "comMax",
     "comTime",
     "comMode",
-}
+)
 
-COMMUTE_TOP_LEVEL_KEYS = {
+COMMUTE_TOP_LEVEL_KEYS = (
     "commuteLat",
     "commuteLng",
-}
+)
 
 
-def extract_commute_output(source_url: str) -> dict:
-    parts = urlsplit(source_url)
+def read_source_url(path: Path) -> str:
+    if not path.is_file():
+        raise FileNotFoundError(f"Missing source URL: {path}")
 
-    if parts.scheme != "https":
-        raise ValueError("Source URL must use HTTPS.")
+    url = path.read_text(encoding="utf-8").strip()
 
-    if parts.hostname not in ALLOWED_HOSTS:
-        raise ValueError(f"Unexpected Zillow hostname: {parts.hostname!r}")
+    if not url:
+        raise ValueError(f"Source URL is empty: {path}")
 
-    if parts.path != EXPECTED_ROUTE:
-        raise ValueError(f"Unexpected route: {parts.path!r}")
+    parsed = urlsplit(url)
 
-    query = parse_qs(parts.query, keep_blank_values=True)
+    if parsed.scheme != "https":
+        raise ValueError(f"Expected HTTPS URL: {path}")
 
-    if len(query.get("searchQueryState", [])) != 1:
-        raise ValueError("Expected exactly one searchQueryState parameter.")
+    if parsed.hostname not in ("zillow.com", "www.zillow.com"):
+        raise ValueError(f"Unexpected URL host '{parsed.hostname}': {path}")
 
-    state = extract_search_query_state(source_url)
+    if parsed.path != EXPECTED_ROUTE:
+        raise ValueError(
+            f"Unexpected route '{parsed.path}' in {path}; "
+            f"expected '{EXPECTED_ROUTE}'"
+        )
+
+    return url
+
+
+def extract_output(url: str) -> dict:
+    state = extract_search_query_state(url)
 
     if not isinstance(state, dict):
-        raise ValueError("Adapter did not return a dictionary.")
+        raise TypeError("Adapter did not return a dictionary.")
 
-    raw_filter_state = state.get("filterState", {})
+    filter_state = state.get("filterState", {})
+    if not isinstance(filter_state, dict):
+        raise TypeError("searchQueryState.filterState is not a dictionary.")
 
-    if not isinstance(raw_filter_state, dict):
-        raise ValueError("Adapter filterState is not a dictionary.")
-
-    filter_state = {
-        key: raw_filter_state[key]
+    output_filter = {
+        key: filter_state[key]
         for key in COMMUTE_FILTER_KEYS
-        if key in raw_filter_state
+        if key in filter_state
     }
 
-    top_level = {
+    output_top_level = {
         key: state[key]
         for key in COMMUTE_TOP_LEVEL_KEYS
         if key in state
     }
 
-    has_lat = "commuteLat" in top_level
-    has_lng = "commuteLng" in top_level
-
-    if has_lat != has_lng:
-        raise ValueError("commuteLat and commuteLng must appear together.")
-
-    for key, value in top_level.items():
-        if (
-            isinstance(value, bool)
-            or not isinstance(value, (int, float))
-            or not math.isfinite(value)
-        ):
-            raise ValueError(f"{key} must be a finite number.")
-
     return {
-        "route": parts.path,
-        "filter_state": filter_state,
-        "top_level": top_level,
+        "route": EXPECTED_ROUTE,
+        "filter_state": output_filter,
+        "top_level": output_top_level,
     }
 
 
-def write_atomically(path: Path, data: dict) -> None:
+def atomic_write_json(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
 
-    content = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
-    temporary_path = None
+    fd, temp_name = tempfile.mkstemp(
+        dir=path.parent,
+        prefix=f".{path.name}.",
+        suffix=".tmp",
+    )
 
     try:
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            newline="\n",
-            dir=path.parent,
-            prefix=f".{path.name}.",
-            suffix=".tmp",
-            delete=False,
-        ) as temporary_file:
-            temporary_file.write(content)
-            temporary_path = Path(temporary_file.name)
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as file:
+            json.dump(data, file, indent=2, ensure_ascii=False)
+            file.write("\n")
 
-        os.replace(temporary_path, path)
+        os.replace(temp_name, path)
 
     finally:
-        if temporary_path is not None and temporary_path.exists():
-            temporary_path.unlink()
+        if os.path.exists(temp_name):
+            os.unlink(temp_name)
 
 
 def main() -> int:
-    source_files = sorted(ROOT.rglob("source_url.txt"))
+    parser = argparse.ArgumentParser(
+        description="Generate Sold Commute Time actual-output fixtures."
+    )
+    parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="Replace existing actual_output.json files.",
+    )
+    args = parser.parse_args()
 
-    if not source_files:
-        print("ERROR: No source_url.txt files found.")
-        return 1
-
-    generated = 0
+    created = 0
     skipped = 0
     failed = 0
 
-    for source_path in source_files:
-        scenario_dir = source_path.parent
-        actual_path = scenario_dir / "fixture" / "actual_output.json"
+    for scenario in SCENARIOS:
+        scenario_dir = ROOT / scenario
+        source_path = scenario_dir / "source_url.txt"
+        output_path = scenario_dir / "fixture" / "actual_output.json"
+
+        if (
+            output_path.exists()
+            and output_path.stat().st_size > 0
+            and not args.overwrite
+        ):
+            print(f"SKIPPED (existing populated): {scenario}")
+            skipped += 1
+            continue
 
         try:
-            source_url = source_path.read_text(
-                encoding="utf-8-sig"
-            ).strip()
+            url = read_source_url(source_path)
+            actual = extract_output(url)
+            atomic_write_json(output_path, actual)
 
-            if not source_url:
-                raise ValueError("Source URL file is empty.")
-
-            output = extract_commute_output(source_url)
-
-            if actual_path.exists() and actual_path.stat().st_size > 0:
-                print(f"SKIPPED (existing output): {actual_path.relative_to(ROOT)}")
-                skipped += 1
-                continue
-
-            write_atomically(actual_path, output)
-
-            print(f"GENERATED: {actual_path.relative_to(ROOT)}")
-            generated += 1
+            print(f"CREATED: {scenario}/fixture/actual_output.json")
+            created += 1
 
         except Exception as exc:
-            print(f"FAILED: {source_path.relative_to(ROOT)}")
-            print(f"  {type(exc).__name__}: {exc}")
+            print(f"FAILED: {scenario}: {exc}")
             failed += 1
 
     print()
-    print(f"Source files: {len(source_files)}")
-    print(f"Generated:    {generated}")
-    print(f"Skipped:      {skipped}")
-    print(f"Failed:       {failed}")
+    print(f"Created: {created}")
+    print(f"Skipped: {skipped}")
+    print(f"Failed:  {failed}")
+    print(f"Total scenarios: {len(SCENARIOS)}")
 
     return 1 if failed else 0
 

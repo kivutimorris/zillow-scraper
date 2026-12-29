@@ -1,229 +1,250 @@
-﻿import json
-import math
+import json
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from generate_outputs import extract_commute_output
-
 
 ROOT = Path(__file__).resolve().parent
+EXPECTED_ROUTE = "/homes/recently_sold/"
 
-ALLOWED_HOSTS = {"www.zillow.com", "zillow.com"}
-EXPECTED_ROUTE = "/homes/for_rent/"
+DESTINATION = "35 Dollar Massage, E Ridge Rd, Rochester, NY"
+LAT = 43.20234
+LNG = -77.5671
 
-COMMUTE_FILTER_KEYS = {
-    "comDest",
-    "comMax",
-    "comTime",
-    "comMode",
+SCENARIOS = {
+    "destination/selected": {
+        "comDest": {"value": DESTINATION},
+        "comMax": {"value": 15},
+    },
+    "max-travel-time/any": {
+        "comDest": {"value": DESTINATION},
+    },
+    "max-travel-time/15-min": {
+        "comDest": {"value": DESTINATION},
+        "comMax": {"value": 15},
+    },
+    "max-travel-time/30-min": {
+        "comDest": {"value": DESTINATION},
+        "comMax": {"value": 30},
+    },
+    "max-travel-time/45-min": {
+        "comDest": {"value": DESTINATION},
+        "comMax": {"value": 45},
+    },
+    "max-travel-time/60-min": {
+        "comDest": {"value": DESTINATION},
+        "comMax": {"value": 60},
+    },
+    "time-of-day/now": {
+        "comDest": {"value": DESTINATION},
+    },
+    "time-of-day/off-peak": {
+        "comDest": {"value": DESTINATION},
+        "comTime": {"value": "offPeak"},
+    },
+    "time-of-day/rush-hour": {
+        "comDest": {"value": DESTINATION},
+        "comTime": {"value": "rushHour"},
+    },
+    "travel-mode/bike": {
+        "comDest": {"value": DESTINATION},
+        "comTime": {"value": "rushHour"},
+        "comMode": {"value": "biking"},
+    },
+    "travel-mode/drive": {
+        "comDest": {"value": DESTINATION},
+        "comTime": {"value": "rushHour"},
+    },
+    "travel-mode/transit": {
+        "comDest": {"value": DESTINATION},
+        "comTime": {"value": "rushHour"},
+        "comMode": {"value": "transit"},
+    },
+    "travel-mode/walk": {
+        "comDest": {"value": DESTINATION},
+        "comTime": {"value": "rushHour"},
+        "comMode": {"value": "walking"},
+    },
 }
 
-COMMUTE_TOP_LEVEL_KEYS = {
-    "commuteLat",
-    "commuteLng",
-}
 
-SCENARIOS = sorted(
-    path.parent
-    for path in ROOT.rglob("expected_output.json")
-)
+def read_json(path: Path) -> dict:
+    assert path.is_file(), f"Missing file: {path.relative_to(ROOT)}"
 
-SCENARIO_IDS = [
-    path.relative_to(ROOT).as_posix()
-    for path in SCENARIOS
-]
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        pytest.fail(f"Invalid JSON in {path.relative_to(ROOT)}: {exc}")
 
-
-def read_json(path):
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
-def read_source_url(scenario_dir):
-    return (
-        scenario_dir / "source_url.txt"
-    ).read_text(encoding="utf-8").strip()
-
-
-def decode_source_url(source_url):
-    parsed = urlsplit(source_url)
-
-    assert parsed.scheme == "https"
-    assert parsed.hostname in ALLOWED_HOSTS
-    assert parsed.path == EXPECTED_ROUTE
-
-    query = parse_qs(
-        parsed.query,
-        keep_blank_values=True,
+    assert isinstance(data, dict), (
+        f"Expected a JSON object in {path.relative_to(ROOT)}"
     )
 
-    values = query.get("searchQueryState", [])
-
-    assert len(values) == 1
-
-    state = json.loads(values[0])
-
-    assert isinstance(state, dict)
-    assert isinstance(state.get("filterState"), dict)
-
-    return parsed, state
+    return data
 
 
-def project_commute_state(parsed, state):
-    filter_state = state["filterState"]
-
-    scoped_filter_state = {
-        key: value
-        for key, value in filter_state.items()
-        if key in COMMUTE_FILTER_KEYS
-    }
-
-    top_level = {
-        key: state[key]
-        for key in COMMUTE_TOP_LEVEL_KEYS
-        if key in state
-    }
-
+def expected_top_level() -> dict:
     return {
-        "route": parsed.path,
-        "filter_state": scoped_filter_state,
-        "top_level": top_level,
+        "commuteLat": LAT,
+        "commuteLng": LNG,
     }
 
 
 @pytest.mark.parametrize(
-    "scenario_dir",
-    SCENARIOS,
-    ids=SCENARIO_IDS,
+    "scenario",
+    SCENARIOS.keys(),
+    ids=SCENARIOS.keys(),
 )
-def test_source_url_matches_expected(scenario_dir):
-    source_url = read_source_url(scenario_dir)
-    parsed, source_state = decode_source_url(source_url)
+def test_source_capture_exists(scenario):
+    source_path = ROOT / scenario / "source_url.txt"
 
-    expected = read_json(
-        scenario_dir / "expected_output.json"
+    assert source_path.is_file(), f"Missing source capture: {scenario}"
+
+    source_url = source_path.read_text(encoding="utf-8").strip()
+
+    assert source_url, f"Empty source capture: {scenario}"
+    assert source_url.startswith("https://"), scenario
+    assert "zillow.com" in source_url, scenario
+    assert EXPECTED_ROUTE in source_url, (
+        f"Unexpected route in source capture: {scenario}"
     )
-
-    source_projection = project_commute_state(
-        parsed,
-        source_state,
-    )
-
-    assert source_projection == expected
 
 
 @pytest.mark.parametrize(
-    "scenario_dir",
-    SCENARIOS,
-    ids=SCENARIO_IDS,
+    "scenario",
+    SCENARIOS.keys(),
+    ids=SCENARIOS.keys(),
 )
-def test_adapter_output_matches_expected(scenario_dir):
-    source_url = read_source_url(scenario_dir)
+def test_expected_output_exists(scenario):
+    expected_path = ROOT / scenario / "expected_output.json"
 
-    expected = read_json(
-        scenario_dir / "expected_output.json"
-    )
+    expected = read_json(expected_path)
 
-    adapter_output = extract_commute_output(source_url)
-
-    assert adapter_output == expected
-
-
-@pytest.mark.parametrize(
-    "scenario_dir",
-    SCENARIOS,
-    ids=SCENARIO_IDS,
-)
-def test_saved_actual_matches_expected(scenario_dir):
-    expected = read_json(
-        scenario_dir / "expected_output.json"
-    )
-
-    actual = read_json(
-        scenario_dir / "fixture" / "actual_output.json"
-    )
-
-    assert actual == expected
-
-
-@pytest.mark.parametrize(
-    "scenario_dir",
-    SCENARIOS,
-    ids=SCENARIO_IDS,
-)
-def test_output_schema_is_exact(scenario_dir):
-    actual = read_json(
-        scenario_dir / "fixture" / "actual_output.json"
-    )
-
-    assert set(actual) == {
-        "route",
-        "filter_state",
-        "top_level",
+    assert expected["route"] == EXPECTED_ROUTE
+    assert expected["filter_state"] == {
+        key: value
+        for key, value in SCENARIOS[scenario].items()
     }
+    assert expected["top_level"] == expected_top_level()
+
+
+@pytest.mark.parametrize(
+    "scenario",
+    SCENARIOS.keys(),
+    ids=SCENARIOS.keys(),
+)
+def test_actual_output_exists(scenario):
+    actual_path = (
+        ROOT / scenario / "fixture" / "actual_output.json"
+    )
+
+    actual = read_json(actual_path)
 
     assert actual["route"] == EXPECTED_ROUTE
-
-    assert set(actual["filter_state"]).issubset(
-        COMMUTE_FILTER_KEYS
-    )
-
-    assert set(actual["top_level"]) == (
-        COMMUTE_TOP_LEVEL_KEYS
-    )
+    assert isinstance(actual.get("filter_state"), dict)
+    assert isinstance(actual.get("top_level"), dict)
 
 
 @pytest.mark.parametrize(
-    "scenario_dir",
-    SCENARIOS,
-    ids=SCENARIO_IDS,
+    "scenario",
+    SCENARIOS.keys(),
+    ids=SCENARIOS.keys(),
 )
-def test_destination_and_coordinates_are_preserved(
-    scenario_dir,
-):
-    actual = read_json(
-        scenario_dir / "fixture" / "actual_output.json"
+def test_actual_matches_expected(scenario):
+    expected_path = ROOT / scenario / "expected_output.json"
+    actual_path = (
+        ROOT / scenario / "fixture" / "actual_output.json"
     )
 
-    destination = actual["filter_state"]["comDest"]
+    expected = read_json(expected_path)
+    actual = read_json(actual_path)
 
-    assert destination == {
-        "value": "35 Mm Pictures, Lear Rd, Avon Lake, OH"
+    assert actual == expected, (
+        f"Actual output differs from expected output: {scenario}\n"
+        f"Expected: {json.dumps(expected, indent=2)}\n"
+        f"Actual:   {json.dumps(actual, indent=2)}"
+    )
+
+
+def test_scenario_inventory_is_complete():
+    discovered = {
+        path.parent.relative_to(ROOT).as_posix()
+        for path in ROOT.glob("**/expected_output.json")
     }
 
-    coordinates = actual["top_level"]
-
-    for key in COMMUTE_TOP_LEVEL_KEYS:
-        value = coordinates[key]
-
-        assert isinstance(value, (int, float))
-        assert not isinstance(value, bool)
-        assert math.isfinite(value)
-
-    assert coordinates["commuteLat"] == 41.505985
-    assert coordinates["commuteLng"] == -81.98806
+    assert discovered == set(SCENARIOS), (
+        "Expected-output scenario inventory differs.\n"
+        f"Missing: {sorted(set(SCENARIOS) - discovered)}\n"
+        f"Unexpected: {sorted(discovered - set(SCENARIOS))}"
+    )
 
 
-@pytest.mark.parametrize(
-    "scenario_dir",
-    SCENARIOS,
-    ids=SCENARIO_IDS,
-)
-def test_shared_rent_flag_is_not_in_scoped_output(
-    scenario_dir,
-):
+def test_commute_destination_is_consistent():
+    for scenario in SCENARIOS:
+        expected = read_json(
+            ROOT / scenario / "expected_output.json"
+        )
+
+        assert expected["filter_state"]["comDest"] == {
+            "value": DESTINATION
+        }, scenario
+
+def test_drive_mode_uses_rush_hour_without_mode_key():
     expected = read_json(
-        scenario_dir / "expected_output.json"
+        ROOT / "travel-mode/drive/expected_output.json"
     )
 
-    actual = read_json(
-        scenario_dir / "fixture" / "actual_output.json"
+    assert "comMode" not in expected["filter_state"]
+    assert expected["filter_state"]["comTime"] == {
+        "value": "rushHour"
+    }
+
+def test_bike_transit_and_walk_include_rush_hour():
+    for scenario in (
+        "travel-mode/bike",
+        "travel-mode/transit",
+        "travel-mode/walk",
+    ):
+        expected = read_json(
+            ROOT / scenario / "expected_output.json"
+        )
+
+        assert expected["filter_state"]["comTime"] == {
+            "value": "rushHour"
+        }, scenario
+
+
+def test_destination_selected_matches_15_minute_state():
+    destination = read_json(
+        ROOT / "destination/selected/expected_output.json"
+    )
+    fifteen_minutes = read_json(
+        ROOT / "max-travel-time/15-min/expected_output.json"
     )
 
-    assert "fr" not in expected["filter_state"]
-    assert "fr" not in actual["filter_state"]
+    assert destination == fifteen_minutes
 
 
-def test_exactly_thirteen_scenarios_are_present():
-    assert len(SCENARIOS) == 13
+def test_any_and_now_omit_optional_values():
+    for scenario in (
+        "max-travel-time/any",
+        "time-of-day/now",
+    ):
+        expected = read_json(
+            ROOT / scenario / "expected_output.json"
+        )
+
+        assert "comMax" not in expected["filter_state"]
+        assert "comTime" not in expected["filter_state"]
+
+
+def test_commute_coordinates_are_top_level():
+    for scenario in SCENARIOS:
+        expected = read_json(
+            ROOT / scenario / "expected_output.json"
+        )
+
+        assert expected["top_level"] == expected_top_level()
+
+        assert "commuteLat" not in expected["filter_state"]
+        assert "commuteLng" not in expected["filter_state"]

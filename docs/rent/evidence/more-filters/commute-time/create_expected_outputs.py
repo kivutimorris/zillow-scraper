@@ -1,130 +1,133 @@
-﻿import json
+import argparse
+import json
 import os
 import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 
-DESTINATION = {
-    "value": "35 Mm Pictures, Lear Rd, Avon Lake, OH",
+DESTINATION = "35 Dollar Massage, E Ridge Rd, Rochester, NY"
+LAT = 43.20234
+LNG = -77.5671
+ROUTE = "/homes/recently_sold/"
+
+BASE_FILTER = {
+    "comDest": {"value": DESTINATION},
 }
 
-COORDINATES = {
-    "commuteLat": 41.505985,
-    "commuteLng": -81.98806,
+BASE_TOP_LEVEL = {
+    "commuteLat": LAT,
+    "commuteLng": LNG,
 }
 
 SCENARIOS = {
     "destination/selected": {
-        "comDest": DESTINATION,
+        "comMax": {"value": 15},
     },
-    "max-travel-time/any": {
-        "comDest": DESTINATION,
-    },
+    "max-travel-time/any": {},
     "max-travel-time/15-min": {
-        "comDest": DESTINATION,
         "comMax": {"value": 15},
     },
     "max-travel-time/30-min": {
-        "comDest": DESTINATION,
         "comMax": {"value": 30},
     },
     "max-travel-time/45-min": {
-        "comDest": DESTINATION,
         "comMax": {"value": 45},
     },
     "max-travel-time/60-min": {
-        "comDest": DESTINATION,
         "comMax": {"value": 60},
     },
-    "time-of-day/now": {
-        "comDest": DESTINATION,
-    },
+    "time-of-day/now": {},
     "time-of-day/off-peak": {
-        "comDest": DESTINATION,
         "comTime": {"value": "offPeak"},
     },
     "time-of-day/rush-hour": {
-        "comDest": DESTINATION,
         "comTime": {"value": "rushHour"},
     },
-    "travel-mode/drive": {
-        "comDest": DESTINATION,
+    "travel-mode/bike": {
         "comTime": {"value": "rushHour"},
+        "comMode": {"value": "biking"},
     },
+    "travel-mode/drive": {},
     "travel-mode/transit": {
-        "comDest": DESTINATION,
         "comTime": {"value": "rushHour"},
         "comMode": {"value": "transit"},
     },
     "travel-mode/walk": {
-        "comDest": DESTINATION,
         "comTime": {"value": "rushHour"},
         "comMode": {"value": "walking"},
     },
-    "travel-mode/bike": {
-        "comDest": DESTINATION,
-        "comTime": {"value": "rushHour"},
-        "comMode": {"value": "biking"},
-    },
 }
 
-def write_atomically(path: Path, data: dict) -> None:
+
+def atomic_write_json(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary_path = None
+
+    fd, temp_name = tempfile.mkstemp(
+        dir=path.parent,
+        prefix=f".{path.name}.",
+        suffix=".tmp",
+    )
 
     try:
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            newline="\n",
-            dir=path.parent,
-            prefix=f".{path.name}.",
-            suffix=".tmp",
-            delete=False,
-        ) as handle:
-            json.dump(data, handle, indent=2, ensure_ascii=False)
-            handle.write("\n")
-            temporary_path = Path(handle.name)
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as file:
+            json.dump(data, file, indent=2, ensure_ascii=False)
+            file.write("\n")
 
-        os.replace(temporary_path, path)
+        os.replace(temp_name, path)
     finally:
-        if temporary_path is not None and temporary_path.exists():
-            temporary_path.unlink()
+        if os.path.exists(temp_name):
+            os.unlink(temp_name)
 
-def main() -> int:
-    created = skipped = 0
 
-    for scenario, filter_state in SCENARIOS.items():
-        scenario_dir = ROOT / Path(scenario)
-        source_path = scenario_dir / "source_url.txt"
-        expected_path = scenario_dir / "expected_output.json"
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="Overwrite existing populated expected_output.json files.",
+    )
+    return parser.parse_args()
 
-        if not source_path.is_file():
-            print(f"FAILED: Missing source: {scenario}")
-            return 1
 
-        if expected_path.exists() and expected_path.stat().st_size > 0:
-            print(f"SKIPPED (existing expected): {scenario}")
+def main() -> None:
+    args = parse_args()
+    created = 0
+    overwritten = 0
+    skipped = 0
+
+    for scenario, observed_filter in SCENARIOS.items():
+        path = ROOT / scenario / "expected_output.json"
+        existed_populated = path.exists() and path.stat().st_size > 0
+
+        if existed_populated and not args.overwrite:
+            print(f"SKIPPED (existing populated): {scenario}")
             skipped += 1
             continue
 
-        output = {
-            "route": "/homes/for_rent/",
-            "filter_state": filter_state,
-            "top_level": COORDINATES,
+        expected = {
+            "route": ROUTE,
+            "filter_state": {
+                **BASE_FILTER,
+                **observed_filter,
+            },
+            "top_level": BASE_TOP_LEVEL,
         }
 
-        write_atomically(expected_path, output)
-        print(f"CREATED: {scenario}/expected_output.json")
-        created += 1
+        atomic_write_json(path, expected)
+        if existed_populated:
+            print(f"OVERWRITTEN: {scenario}/expected_output.json")
+            overwritten += 1
+        else:
+            print(f"CREATED: {scenario}/expected_output.json")
+            created += 1
 
     print()
-    print(f"Expected fixtures created: {created}")
-    print(f"Existing fixtures skipped: {skipped}")
-    print(f"Scenario definitions:      {len(SCENARIOS)}")
+    print(f"Created: {created}")
+    print(f"Overwritten: {overwritten}")
+    print(f"Skipped: {skipped}")
+    print(f"Total scenarios: {len(SCENARIOS)}")
 
-    return 0
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()
