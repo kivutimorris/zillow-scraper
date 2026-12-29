@@ -1,0 +1,8 @@
+{
+  "route": "/homes/for_sale/",
+  "filter_state": {
+    "mccs": {
+      "value": "CS720_AND_ABOVE"
+    }
+  }
+}
