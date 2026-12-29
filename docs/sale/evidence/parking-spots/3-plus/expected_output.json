@@ -1,0 +1,25 @@
+{
+  "route": "/homes/for_sale/",
+  "search_query_state": {
+    "pagination": {},
+    "isMapVisible": true,
+    "mapBounds": {
+      "west": -91.26878815103169,
+      "east": -68.24144440103169,
+      "south": 25.67597542246798,
+      "north": 58.924378149692814
+    },
+    "usersSearchTerm": "",
+    "filterState": {
+      "sort": {
+        "value": "globalrelevanceex"
+      },
+      "parks": {
+        "min": 3
+      }
+    },
+    "isListVisible": true,
+    "mapZoom": 5,
+    "listPriceActive": true
+  }
+}
