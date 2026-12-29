@@ -1,0 +1,8 @@
+{
+  "route": "/homes/for_sale/",
+  "filter_state": {
+    "hoa": {
+      "max": 200
+    }
+  }
+}
