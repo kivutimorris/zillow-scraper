@@ -1,0 +1,11 @@
+{
+  "route": "/homes/for_sale/",
+  "filter_state": {
+    "lscmsn": {
+      "value": false
+    },
+    "lsact": {
+      "value": false
+    }
+  }
+}
