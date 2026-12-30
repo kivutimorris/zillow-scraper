@@ -1,0 +1,25 @@
+{
+  "pagination": {},
+  "isMapVisible": true,
+  "mapBounds": {
+    "west": -80.07003121374768,
+    "east": -70.99532418249768,
+    "south": 37.33953900982012,
+    "north": 46.04650231623028
+  },
+  "mapZoom": 7,
+  "usersSearchTerm": "",
+  "filterState": {
+    "sort": {
+      "value": "globalrelevanceex"
+    },
+    "cityv": {
+      "value": true
+    },
+    "parkv": {
+      "value": true
+    }
+  },
+  "isListVisible": true,
+  "listPriceActive": true
+}
