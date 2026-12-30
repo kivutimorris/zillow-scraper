@@ -155,7 +155,3 @@ The shared URL-state adapter successfully preserves the observed Basement filter
 The automated fixture suite passed all 44 tests.
 
 **Evidence status:** Fixture verification passed.
-'@
-
-$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-[System.IO.File]::WriteAllText((Join-Path $PWD "README.md"), $readme + "`n", $utf8NoBom)
