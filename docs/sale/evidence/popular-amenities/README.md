@@ -1,4 +1,3 @@
-@'
 # Sale — Popular Amenities Filter Evidence
 
 **Evidence ID:** G8-SALE-POPULAR-AMENITIES  
