@@ -1,0 +1,22 @@
+{
+  "pagination": {},
+  "isMapVisible": true,
+  "mapBounds": {
+    "west": -81.60497029736328,
+    "east": -81.32138570263672,
+    "south": 40.817904122087945,
+    "north": 41.09378002052839
+  },
+  "usersSearchTerm": "",
+  "filterState": {
+    "sort": {
+      "value": "globalrelevanceex"
+    },
+    "onlyPriceReduction": {
+      "value": true
+    }
+  },
+  "isListVisible": true,
+  "mapZoom": 12,
+  "listPriceActive": true
+}
