@@ -1,0 +1,30 @@
+{
+  "pagination": {},
+  "isMapVisible": true,
+  "mapBounds": {
+    "west": -81.54076894238281,
+    "east": -81.38558705761719,
+    "south": 40.81582550141647,
+    "north": 41.09584990758595
+  },
+  "usersSearchTerm": "",
+  "filterState": {
+    "sort": {
+      "value": "globalrelevanceex"
+    },
+    "comDest": {
+      "value": "35 Brix, Massillon Rd, Uniontown, OH"
+    },
+    "comMax": {
+      "value": 60
+    },
+    "comMode": {
+      "value": "walking"
+    }
+  },
+  "isListVisible": true,
+  "mapZoom": 12,
+  "listPriceActive": true,
+  "commuteLat": 40.95594,
+  "commuteLng": -81.46489
+}
