@@ -1,0 +1,22 @@
+{
+  "pagination": {},
+  "isMapVisible": true,
+  "mapBounds": {
+    "west": -82.27098559472657,
+    "east": -81.70381640527344,
+    "south": 41.176405258260004,
+    "north": 41.72400063631961
+  },
+  "mapZoom": 11,
+  "usersSearchTerm": "",
+  "filterState": {
+    "sort": {
+      "value": "globalrelevanceex"
+    },
+    "doz": {
+      "value": "12m"
+    }
+  },
+  "isListVisible": true,
+  "listPriceActive": true
+}
