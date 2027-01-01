@@ -670,3 +670,85 @@ def test_transition_rejects_corrupted_current_status():
 
     with pytest.raises(ValueError, match="status"):
         job.transition_to(JobStatus.PREPARING)
+
+# ---------------------------------------------------------------------------
+# Failure reason
+# ---------------------------------------------------------------------------
+
+def test_failed_job_accepts_failure_reason():
+    job = make_job(
+        status=JobStatus.FAILED,
+        failure_reason="interrupted_by_restart",
+    )
+
+    assert job.failure_reason == "interrupted_by_restart"
+
+
+def test_failed_job_accepts_missing_failure_reason():
+    job = make_job(status=JobStatus.FAILED)
+
+    assert job.failure_reason is None
+
+
+@pytest.mark.parametrize("failure_reason", ["", "   ", "\t\n"])
+def test_job_rejects_empty_failure_reason(failure_reason):
+    with pytest.raises(ValueError, match="empty or whitespace"):
+        make_job(
+            status=JobStatus.FAILED,
+            failure_reason=failure_reason,
+        )
+
+
+def test_job_rejects_non_string_failure_reason():
+    with pytest.raises(ValueError, match="string or None"):
+        make_job(
+            status=JobStatus.FAILED,
+            failure_reason=123,
+        )
+
+
+def test_non_failed_job_rejects_failure_reason():
+    with pytest.raises(ValueError, match="only allowed for FAILED"):
+        make_job(
+            status=JobStatus.QUEUED,
+            failure_reason="interrupted_by_restart",
+        )
+
+
+def test_failure_transition_records_reason_and_clears_cancellation():
+    job = make_job()
+    job.transition_to(JobStatus.PREPARING)
+    job.transition_to(JobStatus.RUNNING)
+    job.request_cancellation()
+
+    previous_timestamp = job.updated_at
+
+    job.transition_to(
+        JobStatus.FAILED,
+        failure_reason="interrupted_by_restart",
+    )
+
+    assert job.status == JobStatus.FAILED
+    assert job.failure_reason == "interrupted_by_restart"
+    assert job.cancellation_requested is False
+    assert job.updated_at > previous_timestamp
+
+
+def test_failure_transition_accepts_no_reason():
+    job = make_job()
+    job.transition_to(JobStatus.PREPARING)
+
+    job.transition_to(JobStatus.FAILED)
+
+    assert job.status == JobStatus.FAILED
+    assert job.failure_reason is None
+
+
+def test_non_failure_transition_rejects_failure_reason():
+    job = make_job()
+
+    with pytest.raises(ValueError, match="only be supplied"):
+        job.transition_to(
+            JobStatus.PREPARING,
+            failure_reason="interrupted_by_restart",
+        )
