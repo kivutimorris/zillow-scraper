@@ -29,6 +29,15 @@ class JobManagementService:
                 f"{name} must be a ManagedJob"
             )
 
+        # ManagedJob is frozen, but its Job is intentionally mutable.
+        # Revalidate it at every service boundary before trusting its state.
+        try:
+            value.job.validate()
+        except ValueError as exc:
+            raise InvalidJobOperationError(
+                f"{name} contains an invalid Job: {exc}"
+            ) from exc
+
     @staticmethod
     def _validate_configuration(
         configuration: JobConfigurationSnapshot,
