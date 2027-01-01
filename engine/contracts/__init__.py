@@ -7,6 +7,13 @@ from engine.contracts.job import (
     JobMode,
     JobStatus,
 )
+from engine.contracts.job_management import (
+    InvalidJobLineageError,
+    InvalidJobOperationError,
+    JobConfigurationSnapshot,
+    JobManagementError,
+    ManagedJob,
+)
 
 __all__ = [
     "Job",
@@ -14,4 +21,9 @@ __all__ = [
     "JobCreationType",
     "JobMode",
     "JobStatus",
+    "JobManagementError",
+    "InvalidJobOperationError",
+    "InvalidJobLineageError",
+    "JobConfigurationSnapshot",
+    "ManagedJob",
 ]
