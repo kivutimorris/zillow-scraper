@@ -3,6 +3,9 @@ def test_system_returns_success(client):
 
     assert response.status_code == 200
 
+    data = response.get_json()
+    assert data["status"] == "available"
+
 
 def test_system_contains_api_information(client):
     response = client.get("/api/v1/system")
@@ -19,8 +22,8 @@ def test_system_contains_software_information(client):
     data = response.get_json()
 
     assert "software" in data
-    assert data["software"]["platform"]
-    assert data["software"]["python_version"]
+    assert isinstance(data["software"]["platform"], str)
+    assert isinstance(data["software"]["python_version"], str)
 
 
 def test_system_contains_hardware_information(client):
@@ -28,10 +31,27 @@ def test_system_contains_hardware_information(client):
     data = response.get_json()
 
     assert "hardware" in data
-    assert "cpu_cores" in data["hardware"]
-    assert "memory" in data["hardware"]
 
-    assert isinstance(
-        data["hardware"]["cpu_cores"]["logical"],
-        int
+    hardware = data["hardware"]
+    cpu = hardware["cpu_cores"]
+    memory = hardware["memory"]
+
+    assert isinstance(cpu["logical"], int)
+    assert cpu["logical"] > 0
+
+    assert (
+        cpu["physical"] is None
+        or isinstance(cpu["physical"], int)
+    )
+
+    assert isinstance(memory["available"], bool)
+
+    assert (
+        memory["total_bytes"] is None
+        or isinstance(memory["total_bytes"], int)
+    )
+
+    assert (
+        memory["available_bytes"] is None
+        or isinstance(memory["available_bytes"], int)
     )
