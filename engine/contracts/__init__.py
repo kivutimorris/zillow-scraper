@@ -14,6 +14,14 @@ from engine.contracts.job_management import (
     JobManagementError,
     ManagedJob,
 )
+from engine.contracts.job_queue import (
+    DuplicateJobIdError,
+    InvalidManagedJobError,
+    InvalidQueuePositionError,
+    JobNotFoundError,
+    JobNotQueuedError,
+    JobQueueError,
+)
 
 __all__ = [
     "Job",
@@ -26,4 +34,10 @@ __all__ = [
     "InvalidJobLineageError",
     "JobConfigurationSnapshot",
     "ManagedJob",
+    "JobQueueError",
+    "InvalidManagedJobError",
+    "JobNotQueuedError",
+    "DuplicateJobIdError",
+    "JobNotFoundError",
+    "InvalidQueuePositionError",
 ]
