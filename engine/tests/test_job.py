@@ -623,3 +623,50 @@ def test_job_serializes_cancellation_request():
 
     assert data["cancellation_requested"] is True
     assert data["status"] == "queued"
+
+# ---------------------------------------------------------------------------
+# Contract hardening
+# ---------------------------------------------------------------------------
+
+
+def test_allowed_transitions_mapping_is_immutable():
+    from engine.contracts.job import ALLOWED_TRANSITIONS
+
+    with pytest.raises(TypeError):
+        ALLOWED_TRANSITIONS[JobStatus.QUEUED] = frozenset()
+
+
+def test_allowed_transition_sets_are_immutable():
+    from engine.contracts.job import ALLOWED_TRANSITIONS
+
+    with pytest.raises(AttributeError):
+        ALLOWED_TRANSITIONS[JobStatus.QUEUED].add(
+            JobStatus.COMPLETED
+        )
+
+
+def test_cancelled_job_requires_cancellation_request():
+    with pytest.raises(
+        ValueError,
+        match="CANCELLED jobs must have cancellation_requested=True",
+    ):
+        make_job(status=JobStatus.CANCELLED)
+
+
+def test_cancelled_job_accepts_cancellation_request():
+    job = make_job(
+        status=JobStatus.CANCELLED,
+        cancellation_requested=True,
+    )
+
+    assert job.status == JobStatus.CANCELLED
+    assert job.cancellation_requested is True
+
+
+def test_transition_rejects_corrupted_current_status():
+    job = make_job()
+
+    job.status = "invalid"
+
+    with pytest.raises(ValueError, match="status"):
+        job.transition_to(JobStatus.PREPARING)

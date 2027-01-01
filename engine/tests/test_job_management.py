@@ -47,7 +47,11 @@ def make_job(
     parent_job_id=None,
     source_job_id=None,
     attempt_number=1,
+    cancellation_requested=None,
 ):
+    if cancellation_requested is None:
+        cancellation_requested = status == JobStatus.CANCELLED
+
     return Job(
         category=category,
         mode=mode,
@@ -56,6 +60,7 @@ def make_job(
         parent_job_id=parent_job_id,
         source_job_id=source_job_id,
         attempt_number=attempt_number,
+        cancellation_requested=cancellation_requested,
     )
 
 
@@ -196,6 +201,51 @@ def test_snapshot_rejects_non_json_configuration_values():
             {"invalid": object()},
         )
 
+@pytest.mark.parametrize(
+    "configuration",
+    [
+        {1: "invalid"},
+        {"nested": {1: "invalid"}},
+        {"items": [{1: "invalid"}]},
+    ],
+)
+def test_snapshot_rejects_non_string_mapping_keys(configuration):
+    with pytest.raises(ValueError, match="keys must be strings"):
+        JobConfigurationSnapshot.from_mapping(
+            "1.0",
+            configuration,
+        )
+
+
+@pytest.mark.parametrize(
+    "constant",
+    [
+        "NaN",
+        "Infinity",
+        "-Infinity",
+    ],
+)
+def test_snapshot_rejects_non_standard_json_constants(constant):
+    with pytest.raises(ValueError, match="valid JSON"):
+        JobConfigurationSnapshot(
+            schema_version="1.0",
+            payload=f'{{"value": {constant}}}',
+        )
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        float("nan"),
+        float("inf"),
+        float("-inf"),
+    ],
+)
+def test_snapshot_rejects_non_finite_numeric_values(value):
+    with pytest.raises(ValueError, match="JSON-compatible"):
+        JobConfigurationSnapshot.from_mapping(
+            "1.0",
+            {"value": value},
+        )
 
 # ---------------------------------------------------------------------------
 # ManagedJob contract
