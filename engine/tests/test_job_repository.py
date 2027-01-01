@@ -1,6 +1,7 @@
 """Tests for the SQLite job repository."""
 
 import sqlite3
+import json
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
@@ -425,3 +426,90 @@ def test_repository_context_manager_closes_connection(tmp_path):
 
     with pytest.raises(JobPersistenceError, match="closed"):
         repo.list_all()
+
+@pytest.mark.parametrize(
+    ("status", "failure_reason"),
+    [
+        (JobStatus.QUEUED, None),
+        (JobStatus.FAILED, None),
+        (JobStatus.FAILED, "interrupted_by_restart"),
+    ],
+)
+def test_round_trip_preserves_failure_reason(
+    repository,
+    status,
+    failure_reason,
+):
+    managed = make_managed_job(
+        status=status,
+        failure_reason=failure_reason,
+    )
+
+    repository.create(managed)
+    retrieved = repository.get(managed.job.id)
+
+    assert retrieved.job.failure_reason == failure_reason
+
+
+def test_repository_deserializes_legacy_record_without_failure_reason(
+    repository,
+):
+    managed = make_managed_job(status=JobStatus.FAILED)
+    repository.create(managed)
+
+    row = repository._connection.execute(
+        "SELECT job_data FROM jobs WHERE id = ?",
+        (str(managed.job.id),),
+    ).fetchone()
+
+    legacy_data = json.loads(row["job_data"])
+    legacy_data.pop("failure_reason", None)
+
+    repository._connection.execute(
+        "UPDATE jobs SET job_data = ? WHERE id = ?",
+        (
+            json.dumps(legacy_data),
+            str(managed.job.id),
+        ),
+    )
+    repository._connection.commit()
+
+    retrieved = repository.get(managed.job.id)
+
+    assert retrieved.job.status == JobStatus.FAILED
+    assert retrieved.job.failure_reason is None
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda data: data.update({"failure_reason": 123}),
+        lambda data: data.update({"unexpected_field": "unexpected"}),
+    ],
+)
+def test_repository_rejects_invalid_failure_reason_or_unknown_field(
+    repository,
+    mutate,
+):
+    managed = make_managed_job(status=JobStatus.FAILED)
+    repository.create(managed)
+
+    row = repository._connection.execute(
+        "SELECT job_data FROM jobs WHERE id = ?",
+        (str(managed.job.id),),
+    ).fetchone()
+
+    data = json.loads(row["job_data"])
+    mutate(data)
+
+    repository._connection.execute(
+        "UPDATE jobs SET job_data = ? WHERE id = ?",
+        (
+            json.dumps(data),
+            str(managed.job.id),
+        ),
+    )
+    repository._connection.commit()
+
+    with pytest.raises(CorruptJobRecordError):
+        repository.get(managed.job.id)
