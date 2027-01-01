@@ -22,28 +22,34 @@ def create_app(config=None):
     # Register API routes.
     register_routes(app)
 
-        # Centralized HTTP error handling.
+    # Centralized HTTP error handling.
     @app.errorhandler(HTTPException)
     def handle_http_error(error):
         response = error.get_response()
 
-        messages = {
-            400: "Bad request",
-            401: "Unauthorized",
-            403: "Forbidden",
-            404: "Resource not found",
-            405: "Method not allowed",
+        error_data = {
+            "code": error.code,
+            "name": error.name,
+            "message": "HTTP request failed",
         }
 
+        if error.code == 400:
+            error_data["message"] = "Bad request"
+        elif error.code == 401:
+            error_data["message"] = "Unauthorized"
+        elif error.code == 403:
+            error_data["message"] = "Forbidden"
+        elif error.code == 404:
+            error_data["message"] = "Resource not found"
+        elif error.code == 405:
+            error_data["message"] = "Method not allowed"
+
+        if hasattr(error, "details"):
+            error_data["message"] = error.description
+            error_data["details"] = error.details
+
         response.data = app.json.dumps({
-            "error": {
-                "code": error.code,
-                "name": error.name,
-                "message": messages.get(
-                    error.code,
-                    "HTTP request failed"
-                )
-            }
+            "error": error_data
         })
 
         response.content_type = "application/json"
