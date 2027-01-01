@@ -88,6 +88,7 @@ class Job:
     source_job_id: UUID | None = None
     attempt_number: int = 1
     creation_type: JobCreationType = JobCreationType.INITIAL
+    failure_reason: str | None = None
 
     def __post_init__(self) -> None:
         """Initialize derived defaults and validate the job."""
@@ -153,6 +154,18 @@ class Job:
             raise ValueError(
                 "CANCELLED jobs must have cancellation_requested=True"
             )
+
+        if self.failure_reason is not None:
+            if not isinstance(self.failure_reason, str):
+                raise ValueError("failure_reason must be a string or None")
+
+            if not self.failure_reason.strip():
+                raise ValueError("failure_reason must not be empty or whitespace")
+
+            if self.status != JobStatus.FAILED:
+                raise ValueError(
+                    "failure_reason is only allowed for FAILED jobs"
+                )
 
         if self.created_at is None or not isinstance(
             self.created_at, datetime
@@ -252,13 +265,33 @@ class Job:
             2,
         )
 
-    def transition_to(self, new_status: JobStatus) -> None:
+       
+    def transition_to(
+        self,
+        new_status: JobStatus,
+        failure_reason: str | None = None,
+    ) -> None:
         """Move the job to an allowed next status."""
 
         self.validate()
 
         if not isinstance(new_status, JobStatus):
             raise ValueError("new_status must be a JobStatus")
+
+        if failure_reason is not None:
+            if not isinstance(failure_reason, str):
+                raise ValueError("failure_reason must be a string or None")
+
+            if not failure_reason.strip():
+                raise ValueError(
+                    "failure_reason must not be empty or whitespace"
+                )
+
+            if new_status != JobStatus.FAILED:
+                raise ValueError(
+                    "failure_reason can only be supplied when transitioning "
+                    "to FAILED"
+                )
 
         if new_status not in ALLOWED_TRANSITIONS[self.status]:
             raise ValueError(
@@ -276,6 +309,11 @@ class Job:
             )
 
         self.status = new_status
+
+        if new_status == JobStatus.FAILED:
+            self.failure_reason = failure_reason
+            self.cancellation_requested = False
+
         self._touch()
 
     def update_progress(self, processed_items: int) -> None:
