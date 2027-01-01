@@ -1,11 +1,15 @@
-
 """Shared job contract for Property Data Studio."""
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Any
 from uuid import UUID, uuid4
+
+
+def utc_now() -> datetime:
+    """Return the current timezone-aware UTC datetime."""
+    return datetime.now(timezone.utc)
 
 
 class JobStatus(str, Enum):
@@ -28,6 +32,12 @@ class JobCategory(str, Enum):
     RENT = "rent"
     SOLD = "sold"
 
+
+class JobCreationType(str, Enum):
+    INITIAL = "initial"
+    RETRY = "retry"
+    RUN_AGAIN = "run_again"
+    EDIT = "edit"
 
 
 ALLOWED_TRANSITIONS = {
@@ -60,19 +70,37 @@ ALLOWED_TRANSITIONS = {
 
 @dataclass
 class Job:
-    """Application-independent representation of a scraping job."""
+    """Application-independent representation of one job execution."""
 
     category: JobCategory
-    mode: JobMode = JobMode.LOCAL
-    id: UUID | None = None
-    status: JobStatus = JobStatus.QUEUED
+    mode: JobMode
+    status: JobStatus
+
+    id: UUID = field(default_factory=uuid4)
+
     total_items: int = 0
     processed_items: int = 0
-    created_at: datetime | None = None
-    updated_at: datetime | None = None
     cancellation_requested: bool = False
 
+    created_at: datetime = field(default_factory=utc_now)
+    updated_at: datetime | None = None
+
+    parent_job_id: UUID | None = None
+    source_job_id: UUID | None = None
+    attempt_number: int = 1
+    creation_type: JobCreationType = JobCreationType.INITIAL
+
     def __post_init__(self) -> None:
+        """Initialize derived defaults and validate the job."""
+
+        if self.updated_at is None:
+            self.updated_at = self.created_at
+
+        self.validate()
+
+    def validate(self) -> None:
+        """Validate job identity, execution metadata, and progress."""
+
         if not isinstance(self.category, JobCategory):
             raise ValueError("category must be a JobCategory")
 
@@ -82,21 +110,18 @@ class Job:
         if not isinstance(self.status, JobStatus):
             raise ValueError("status must be a JobStatus")
 
-        if self.id is None:
-            self.id = uuid4()
-        elif not isinstance(self.id, UUID):
+        if not isinstance(self.id, UUID):
             raise ValueError("id must be a UUID")
 
-        if self.created_at is None:
-            self.created_at = datetime.now(timezone.utc)
+        if not isinstance(self.creation_type, JobCreationType):
+            raise ValueError("creation_type must be a JobCreationType")
 
-        if self.updated_at is None:
-            self.updated_at = self.created_at
-
-        self.validate()
-
-    def validate(self) -> None:
-        """Validate job identity and progress values."""
+        if (
+            isinstance(self.attempt_number, bool)
+            or not isinstance(self.attempt_number, int)
+            or self.attempt_number < 1
+        ):
+            raise ValueError("attempt_number must be an integer >= 1")
 
         if (
             isinstance(self.total_items, bool)
@@ -119,25 +144,89 @@ class Job:
                 "processed_items cannot exceed total_items"
             )
 
-        if self.created_at is None or self.updated_at is None:
-            raise ValueError("job timestamps are required")
+        if not isinstance(self.cancellation_requested, bool):
+            raise ValueError("cancellation_requested must be a boolean")
 
-        if not isinstance(self.created_at, datetime):
+        if self.created_at is None or not isinstance(
+            self.created_at, datetime
+        ):
             raise ValueError("created_at must be a datetime")
 
-        if not isinstance(self.updated_at, datetime):
+        if self.updated_at is None or not isinstance(
+            self.updated_at, datetime
+        ):
             raise ValueError("updated_at must be a datetime")
+
+        if (
+            self.created_at.tzinfo is None
+            or self.created_at.utcoffset() is None
+        ):
+            raise ValueError("created_at must be timezone-aware")
+
+        if (
+            self.updated_at.tzinfo is None
+            or self.updated_at.utcoffset() is None
+        ):
+            raise ValueError("updated_at must be timezone-aware")
 
         if self.updated_at < self.created_at:
             raise ValueError("updated_at cannot precede created_at")
 
-        if not isinstance(self.cancellation_requested, bool):
-            raise ValueError("cancellation_requested must be a boolean")
+        self._validate_lineage()
+
+    def _validate_lineage(self) -> None:
+        """Validate lineage fields that can be checked locally."""
+
+        for field_name in ("parent_job_id", "source_job_id"):
+            value = getattr(self, field_name)
+
+            if value is not None and not isinstance(value, UUID):
+                raise ValueError(f"{field_name} must be a UUID or None")
+
+            if value == self.id:
+                raise ValueError(f"{field_name} cannot reference the job itself")
+
+        if self.creation_type == JobCreationType.INITIAL:
+            if self.parent_job_id is not None:
+                raise ValueError(
+                    "INITIAL jobs cannot have a parent_job_id"
+                )
+
+            if self.source_job_id is not None:
+                raise ValueError(
+                    "INITIAL jobs cannot have a source_job_id"
+                )
+
+            if self.attempt_number != 1:
+                raise ValueError(
+                    "INITIAL jobs must have attempt_number 1"
+                )
+
+            return
+
+        if self.parent_job_id is None:
+            raise ValueError(
+                f"{self.creation_type.value.upper()} jobs require parent_job_id"
+            )
+
+        if self.source_job_id is None:
+            raise ValueError(
+                f"{self.creation_type.value.upper()} jobs require source_job_id"
+            )
+
+        if self.creation_type == JobCreationType.RETRY:
+            if self.attempt_number < 2:
+                raise ValueError("RETRY jobs must have attempt_number >= 2")
+        elif self.attempt_number != 1:
+            raise ValueError(
+                f"{self.creation_type.value.upper()} jobs must have "
+                "attempt_number 1"
+            )
 
     def _touch(self) -> None:
         """Refresh updated_at while keeping timestamps monotonic."""
 
-        now = datetime.now(timezone.utc)
+        now = utc_now()
 
         if self.updated_at is not None and now <= self.updated_at:
             now = self.updated_at + timedelta(microseconds=1)
@@ -236,6 +325,19 @@ class Job:
         data["category"] = self.category.value
         data["mode"] = self.mode.value
         data["status"] = self.status.value
+        data["creation_type"] = self.creation_type.value
+
+        data["parent_job_id"] = (
+            str(self.parent_job_id)
+            if self.parent_job_id is not None
+            else None
+        )
+        data["source_job_id"] = (
+            str(self.source_job_id)
+            if self.source_job_id is not None
+            else None
+        )
+
         data["created_at"] = self.created_at.isoformat()
         data["updated_at"] = self.updated_at.isoformat()
         data["progress"] = self.progress

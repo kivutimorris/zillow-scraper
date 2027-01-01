@@ -3,6 +3,7 @@
 from engine.contracts.job import (
     Job,
     JobCategory,
+    JobCreationType,
     JobMode,
     JobStatus,
 )
@@ -10,6 +11,7 @@ from engine.contracts.job import (
 __all__ = [
     "Job",
     "JobCategory",
+    "JobCreationType",
     "JobMode",
     "JobStatus",
 ]
