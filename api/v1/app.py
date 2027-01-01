@@ -43,6 +43,8 @@ def create_app(config=None):
             error_data["message"] = "Resource not found"
         elif error.code == 405:
             error_data["message"] = "Method not allowed"
+        elif error.code == 415:
+            error_data["message"] = "Unsupported media type"
 
         if hasattr(error, "details"):
             error_data["message"] = error.description
