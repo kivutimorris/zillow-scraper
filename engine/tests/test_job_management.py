@@ -702,3 +702,68 @@ def test_derived_jobs_inherit_category_and_mode(service, configuration):
 
     assert retried.job.category == JobCategory.RENT
     assert retried.job.mode == JobMode.CLOUD
+
+# ---------------------------------------------------------------------------
+# Managed job validation at service boundaries
+# ---------------------------------------------------------------------------
+
+
+def test_service_rejects_invalid_mutated_parent_job(service, configuration):
+    source = make_managed_job(configuration=configuration)
+    parent = make_failed_job(
+        configuration=configuration,
+        creation_type=JobCreationType.RETRY,
+        parent_job_id=source.job.id,
+        source_job_id=source.job.id,
+        attempt_number=2,
+    )
+
+    # ManagedJob is frozen, but its contained Job remains mutable.
+    parent.job.attempt_number = 1
+
+    with pytest.raises(
+        InvalidJobOperationError,
+        match="parent contains an invalid Job",
+    ):
+        service.retry_job(parent=parent, source=source)
+
+
+def test_service_rejects_invalid_mutated_source_job(service, configuration):
+    source = make_managed_job(configuration=configuration)
+    parent = make_failed_job(
+        configuration=configuration,
+        creation_type=JobCreationType.RETRY,
+        parent_job_id=source.job.id,
+        source_job_id=source.job.id,
+        attempt_number=2,
+    )
+
+    # A mutated enum field must not bypass the source contract validation.
+    source.job.category = "sale"
+
+    with pytest.raises(
+        InvalidJobOperationError,
+        match="source contains an invalid Job",
+    ):
+        service.retry_job(parent=parent, source=source)
+
+
+def test_service_accepts_valid_job_after_status_and_progress_updates(
+    service,
+    configuration,
+):
+    parent = make_managed_job(configuration=configuration)
+    parent.job.total_items = 2
+    parent.job.transition_to(JobStatus.PREPARING)
+    parent.job.transition_to(JobStatus.RUNNING)
+    parent.job.update_progress(1)
+    parent.job.transition_to(JobStatus.COMPLETED)
+
+    rerun = service.run_again(parent=parent, source=parent)
+
+    assert parent.job.status == JobStatus.COMPLETED
+    assert parent.job.processed_items == 1
+    assert parent.job.progress == 50.0
+    assert rerun.job.status == JobStatus.QUEUED
+    assert rerun.job.creation_type == JobCreationType.RUN_AGAIN
+
