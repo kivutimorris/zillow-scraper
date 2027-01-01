@@ -19,6 +19,26 @@ class InvalidJobLineageError(InvalidJobOperationError):
     """Raised when parent and source jobs do not form valid lineage."""
 
 
+def _reject_non_standard_json_constant(value: str) -> None:
+    """Reject NaN and Infinity values accepted by Python's JSON parser."""
+    raise ValueError(f"Non-standard JSON constant: {value}")
+
+
+def _validate_string_mapping_keys(value: Any) -> None:
+    """Require string keys in all mappings, including nested mappings."""
+    if isinstance(value, Mapping):
+        for key, nested_value in value.items():
+            if not isinstance(key, str):
+                raise ValueError(
+                    "configuration mapping keys must be strings"
+                )
+            _validate_string_mapping_keys(nested_value)
+
+    elif isinstance(value, (list, tuple)):
+        for nested_value in value:
+            _validate_string_mapping_keys(nested_value)
+
+
 @dataclass(frozen=True, slots=True)
 class JobConfigurationSnapshot:
     """Immutable, versioned JSON configuration captured for an execution.
@@ -38,8 +58,11 @@ class JobConfigurationSnapshot:
             raise ValueError("payload must be a JSON string")
 
         try:
-            configuration = json.loads(self.payload)
-        except (TypeError, json.JSONDecodeError) as exc:
+            configuration = json.loads(
+                self.payload,
+                parse_constant=_reject_non_standard_json_constant,
+            )
+        except (TypeError, ValueError) as exc:
             raise ValueError("payload must contain valid JSON") from exc
 
         if not isinstance(configuration, dict):
@@ -55,6 +78,8 @@ class JobConfigurationSnapshot:
 
         if not isinstance(configuration, Mapping):
             raise ValueError("configuration must be a mapping")
+
+        _validate_string_mapping_keys(configuration)
 
         try:
             payload = json.dumps(
@@ -75,7 +100,6 @@ class JobConfigurationSnapshot:
 
     def to_mapping(self) -> dict[str, Any]:
         """Return a fresh mutable copy of the configuration."""
-
         return json.loads(self.payload)
 
 

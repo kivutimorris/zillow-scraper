@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Any
 from uuid import UUID, uuid4
-
+from types import MappingProxyType
 
 def utc_now() -> datetime:
     """Return the current timezone-aware UTC datetime."""
@@ -39,33 +39,32 @@ class JobCreationType(str, Enum):
     RUN_AGAIN = "run_again"
     EDIT = "edit"
 
-
-ALLOWED_TRANSITIONS = {
-    JobStatus.QUEUED: {
+ALLOWED_TRANSITIONS = MappingProxyType({
+    JobStatus.QUEUED: frozenset({
         JobStatus.PREPARING,
         JobStatus.CANCELLED,
-    },
-    JobStatus.PREPARING: {
+    }),
+    JobStatus.PREPARING: frozenset({
         JobStatus.RUNNING,
         JobStatus.PAUSED,
         JobStatus.FAILED,
         JobStatus.CANCELLED,
-    },
-    JobStatus.RUNNING: {
+    }),
+    JobStatus.RUNNING: frozenset({
         JobStatus.PAUSED,
         JobStatus.COMPLETED,
         JobStatus.FAILED,
         JobStatus.CANCELLED,
-    },
-    JobStatus.PAUSED: {
+    }),
+    JobStatus.PAUSED: frozenset({
         JobStatus.RUNNING,
         JobStatus.FAILED,
         JobStatus.CANCELLED,
-    },
-    JobStatus.COMPLETED: set(),
-    JobStatus.FAILED: set(),
-    JobStatus.CANCELLED: set(),
-}
+    }),
+    JobStatus.COMPLETED: frozenset(),
+    JobStatus.FAILED: frozenset(),
+    JobStatus.CANCELLED: frozenset(),
+})
 
 
 @dataclass
@@ -146,6 +145,14 @@ class Job:
 
         if not isinstance(self.cancellation_requested, bool):
             raise ValueError("cancellation_requested must be a boolean")
+
+        if (
+            self.status == JobStatus.CANCELLED
+            and not self.cancellation_requested
+        ):
+            raise ValueError(
+                "CANCELLED jobs must have cancellation_requested=True"
+            )
 
         if self.created_at is None or not isinstance(
             self.created_at, datetime
@@ -247,6 +254,8 @@ class Job:
 
     def transition_to(self, new_status: JobStatus) -> None:
         """Move the job to an allowed next status."""
+
+        self.validate()
 
         if not isinstance(new_status, JobStatus):
             raise ValueError("new_status must be a JobStatus")
