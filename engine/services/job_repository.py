@@ -125,7 +125,7 @@ class SQLiteJobRepository:
             if not isinstance(data, dict):
                 raise ValueError("job_data must contain a JSON object")
 
-            expected_fields = {
+            legacy_fields = {
                 "id",
                 "category",
                 "mode",
@@ -140,9 +140,12 @@ class SQLiteJobRepository:
                 "attempt_number",
                 "creation_type",
             }
+            current_fields = legacy_fields | {"failure_reason"}
 
-            if set(data) != expected_fields:
-                raise ValueError("job_data contains missing or unexpected fields")
+            if set(data) not in (legacy_fields, current_fields):
+                raise ValueError(
+                    "job_data contains missing or unexpected fields"
+                )
 
             job = Job(
                 id=UUID(data["id"]),
@@ -166,6 +169,7 @@ class SQLiteJobRepository:
                 ),
                 attempt_number=data["attempt_number"],
                 creation_type=JobCreationType(data["creation_type"]),
+                failure_reason=data.get("failure_reason"),
             )
 
             configuration = JobConfigurationSnapshot(
