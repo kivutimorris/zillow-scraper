@@ -1,3 +1,4 @@
+
 import pytest
 from werkzeug.exceptions import UnsupportedMediaType
 
@@ -10,6 +11,10 @@ from api.v1.validation import (
     validate_request,
 )
 
+
+# ---------------------------------------------------------
+# JSON request parsing
+# ---------------------------------------------------------
 
 def test_parse_valid_json_object(app):
     with app.test_request_context(
@@ -64,6 +69,29 @@ def test_reject_json_array(app):
     assert exc.value.details[0]["issue"] == "invalid_type"
     assert exc.value.details[0]["message"] == "Expected a JSON object"
 
+
+def test_reject_json_scalar(app):
+    with app.test_request_context(
+        "/",
+        method="POST",
+        json=123,
+    ):
+        with pytest.raises(ValidationError) as exc:
+            parse_json_request()
+
+    assert exc.value.details == [
+        {
+            "field": "$",
+            "issue": "invalid_type",
+            "message": "Expected a JSON object",
+        }
+    ]
+
+
+# ---------------------------------------------------------
+# Required fields
+# ---------------------------------------------------------
+
 def test_required_fields_present():
     data = {"property_id": "12345"}
 
@@ -89,6 +117,10 @@ def test_required_fields_missing():
         }
     ]
 
+
+# ---------------------------------------------------------
+# Field type validation
+# ---------------------------------------------------------
 
 def test_valid_field_types():
     data = {
@@ -124,6 +156,41 @@ def test_boolean_rejected_as_integer():
 
     assert exc.value.details[0]["issue"] == "invalid_type"
 
+
+def test_valid_field_type_tuple():
+    data = {
+        "value": 25,
+    }
+
+    result = validate_field_types(
+        data,
+        {
+            "value": (int, float),
+        },
+    )
+
+    assert result == data
+
+
+def test_boolean_rejected_when_expected_types_include_integer():
+    data = {
+        "value": True,
+    }
+
+    with pytest.raises(ValidationError) as exc:
+        validate_field_types(
+            data,
+            {
+                "value": (int, float),
+            },
+        )
+
+    assert exc.value.details[0]["issue"] == "invalid_type"
+
+
+# ---------------------------------------------------------
+# Field value validation
+# ---------------------------------------------------------
 
 def test_valid_field_values():
     data = {
@@ -162,6 +229,7 @@ def test_invalid_field_value():
 
     assert exc.value.details[0]["issue"] == "invalid_value"
 
+
 def test_value_below_minimum():
     data = {"limit": 0}
 
@@ -172,6 +240,162 @@ def test_value_below_minimum():
         )
 
     assert exc.value.details[0]["issue"] == "invalid_value"
+
+
+def test_value_below_minimum_length():
+    data = {
+        "property_id": "12",
+    }
+
+    with pytest.raises(ValidationError) as exc:
+        validate_field_values(
+            data,
+            {
+                "property_id": {
+                    "min_length": 3,
+                },
+            },
+        )
+
+    assert exc.value.details == [
+        {
+            "field": "property_id",
+            "issue": "invalid_value",
+            "message": "Value is shorter than the minimum length",
+        }
+    ]
+
+
+def test_value_above_maximum_length():
+    data = {
+        "property_id": "123456",
+    }
+
+    with pytest.raises(ValidationError) as exc:
+        validate_field_values(
+            data,
+            {
+                "property_id": {
+                    "max_length": 5,
+                },
+            },
+        )
+
+    assert exc.value.details == [
+        {
+            "field": "property_id",
+            "issue": "invalid_value",
+            "message": "Value exceeds the maximum length",
+        }
+    ]
+
+
+def test_value_at_minimum_boundary_is_valid():
+    data = {
+        "limit": 1,
+    }
+
+    result = validate_field_values(
+        data,
+        {
+            "limit": {
+                "minimum": 1,
+            },
+        },
+    )
+
+    assert result == data
+
+
+def test_value_at_maximum_boundary_is_valid():
+    data = {
+        "limit": 100,
+    }
+
+    result = validate_field_values(
+        data,
+        {
+            "limit": {
+                "maximum": 100,
+            },
+        },
+    )
+
+    assert result == data
+
+
+def test_value_validation_skips_missing_fields():
+    data = {}
+
+    result = validate_field_values(
+        data,
+        {
+            "limit": {
+                "minimum": 1,
+                "maximum": 100,
+            },
+        },
+    )
+
+    assert result == data
+
+
+def test_value_validation_skips_none_values():
+    data = {
+        "limit": None,
+    }
+
+    result = validate_field_values(
+        data,
+        {
+            "limit": {
+                "minimum": 1,
+                "maximum": 100,
+            },
+        },
+    )
+
+    assert result == data
+
+
+def test_reject_unsupported_validation_rule():
+    data = {
+        "limit": 25,
+    }
+
+    with pytest.raises(ValueError, match="Unsupported rules"):
+        validate_field_values(
+            data,
+            {
+                "limit": {
+                    "minimum": 1,
+                    "maximum": 100,
+                    "pattern": r"^\d+$",
+                },
+            },
+        )
+
+
+def test_reject_non_dictionary_field_rules():
+    data = {
+        "limit": 25,
+    }
+
+    with pytest.raises(
+        TypeError,
+        match="Rules for 'limit' must be a dictionary",
+    ):
+        validate_field_values(
+            data,
+            {
+                "limit": 100,
+            },
+        )
+
+
+# ---------------------------------------------------------
+# Request schema validation
+# ---------------------------------------------------------
 
 def test_valid_request_schema():
     data = {
@@ -360,6 +584,7 @@ def test_schema_rejects_boolean_for_integer_field():
         and detail["issue"] == "invalid_type"
         for detail in exc.value.details
     )
+
 
 def test_schema_does_not_echo_submitted_values_in_errors():
     data = {
