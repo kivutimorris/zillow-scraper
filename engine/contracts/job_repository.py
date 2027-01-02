@@ -3,11 +3,24 @@
 from typing import Protocol, runtime_checkable
 from uuid import UUID
 
+from engine.contracts.job import JobStatus
 from engine.contracts.job_management import ManagedJob
 
 
 class JobRepositoryError(Exception):
     """Base exception for job repository operations."""
+
+
+class JobRepositoryConflictError(JobRepositoryError):
+    """Base exception for conflicting atomic repository operations."""
+
+
+class JobClaimConflictError(JobRepositoryConflictError):
+    """Raised when a job cannot be atomically claimed for execution."""
+
+
+class JobCancellationConflictError(JobRepositoryConflictError):
+    """Raised when a pending cancellation prevents job completion."""
 
 
 class DuplicatePersistedJobError(JobRepositoryError):
@@ -48,6 +61,44 @@ class JobRepository(Protocol):
 
     def list_all(self) -> tuple[ManagedJob, ...]:
         """Return all persisted jobs in creation order."""
+        ...
+
+    def claim_queued(self, job_id: UUID) -> ManagedJob:
+        """Atomically claim a queued job by transitioning it to PREPARING.
+
+        Raises JobClaimConflictError if the job is no longer QUEUED.
+        """
+        ...
+
+    def transition(
+        self,
+        job_id: UUID,
+        new_status: JobStatus,
+        failure_reason: str | None = None,
+    ) -> ManagedJob:
+        """Atomically transition a job using its latest persisted state.
+
+        Raises JobCancellationConflictError when a pending cancellation
+        prevents a transition to COMPLETED.
+        """
+        ...
+
+    def update_progress(
+        self,
+        job_id: UUID,
+        *,
+        total_items: int | None,
+        processed_items: int,
+    ) -> ManagedJob:
+        """Atomically update progress without overwriting cancellation state."""
+        ...
+
+    def request_cancellation(self, job_id: UUID) -> ManagedJob:
+        """Atomically request cancellation for a non-terminal job."""
+        ...
+
+    def acknowledge_cancellation(self, job_id: UUID) -> ManagedJob:
+        """Atomically acknowledge a pending cancellation request."""
         ...
 
     def close(self) -> None:
