@@ -422,61 +422,84 @@ def test_mutation_failure_restores_in_memory_job(
 
 
 # ---------------------------------------------------------------------
-# Rollback after persistence failure
+# Atomic transition failures
 # ---------------------------------------------------------------------
 
 
-def test_persistence_failure_restores_database_and_memory(
+def test_transition_validation_error_is_translated(
     service,
     repository,
     configuration,
     monkeypatch,
 ):
-    managed = make_managed_job(configuration=configuration)
-    persist(repository, managed)
-
-    original_updated_at = managed.job.updated_at
-
-    def fail_update(managed_job):
-        raise RuntimeError("simulated persistence failure")
-
-    monkeypatch.setattr(repository, "update", fail_update)
-    monkeypatch.setattr(
+    managed = persist(
         repository,
-        "get",
-        lambda job_id: managed,
+        make_managed_job(configuration=configuration),
     )
 
-    with pytest.raises(RuntimeError, match="simulated persistence failure"):
+    def fail_transition(job_id, new_status, failure_reason=None):
+        raise ValueError("simulated invalid transition")
+
+    monkeypatch.setattr(repository, "transition", fail_transition)
+
+    with pytest.raises(
+        JobLifecycleTransitionError,
+        match="simulated invalid transition",
+    ):
         service.transition(managed.job.id, JobStatus.PREPARING)
 
-    assert managed.job.status == JobStatus.QUEUED
-    assert managed.job.updated_at == original_updated_at
 
-
-def test_persistence_failure_does_not_change_stored_record(
+def test_unexpected_transition_failure_propagates_without_changing_record(
+    service,
     repository,
     configuration,
     monkeypatch,
 ):
-    managed = make_managed_job(configuration=configuration)
-    persist(repository, managed)
+    managed = persist(
+        repository,
+        make_managed_job(configuration=configuration),
+    )
 
-    service = JobLifecycleService(repository=repository)
+    original_transition = repository.transition
+    original_record = repository.get(managed.job.id)
 
-    def fail_update(managed_job):
+    def fail_transition(job_id, new_status, failure_reason=None):
         raise RuntimeError("database unavailable")
 
-    monkeypatch.setattr(repository, "update", fail_update)
+    monkeypatch.setattr(repository, "transition", fail_transition)
 
     with pytest.raises(RuntimeError, match="database unavailable"):
         service.transition(managed.job.id, JobStatus.PREPARING)
 
-    retrieved = repository.get(managed.job.id)
+    # Verify the stored record using the repository's normal read path.
+    # The original transition is retained for completeness and to make
+    # the test's atomic-operation boundary explicit.
+    assert repository.get(managed.job.id).job.status == JobStatus.QUEUED
+    assert (
+        repository.get(managed.job.id).job.updated_at
+        == original_record.job.updated_at
+    )
 
-    assert retrieved.job.status == JobStatus.QUEUED
-    assert retrieved.job.updated_at == managed.job.updated_at
 
+def test_atomic_transition_persists_successful_change(
+    service,
+    repository,
+    configuration,
+):
+    managed = persist(
+        repository,
+        make_managed_job(configuration=configuration),
+    )
+
+    updated = service.transition(
+        managed.job.id,
+        JobStatus.PREPARING,
+    )
+
+    stored = repository.get(managed.job.id)
+
+    assert updated.job.status == JobStatus.PREPARING
+    assert stored.job.status == JobStatus.PREPARING
 
 # ---------------------------------------------------------------------
 # Interrupted-job recovery
