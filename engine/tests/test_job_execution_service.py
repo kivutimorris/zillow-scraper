@@ -1,5 +1,6 @@
 """Service-level tests for managed job execution orchestration."""
 
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -15,7 +16,6 @@ from engine.contracts.job_execution import (
     JobExecutionConflictError,
     JobExecutorError,
 )
-
 from engine.contracts.job_management import (
     JobConfigurationSnapshot,
     ManagedJob,
@@ -96,13 +96,19 @@ def make_managed_job(
     category=JobCategory.SALE,
     mode=JobMode.LOCAL,
     status=JobStatus.QUEUED,
+    created_at=None,
 ):
+    job_kwargs = {
+        "category": category,
+        "mode": mode,
+        "status": status,
+    }
+
+    if created_at is not None:
+        job_kwargs["created_at"] = created_at
+
     return ManagedJob(
-        job=Job(
-            category=category,
-            mode=mode,
-            status=status,
-        ),
+        job=Job(**job_kwargs),
         configuration=configuration,
     )
 
@@ -181,7 +187,6 @@ def test_execute_transitions_job_to_completed(
 
 
 def test_execute_transitions_through_preparing_and_running(
-    service,
     repository,
     lifecycle,
     provider,
@@ -240,6 +245,7 @@ def test_execute_transitions_through_preparing_and_running(
         JobStatus.COMPLETED,
     ]
     assert repository.get(managed.job.id).job.status == JobStatus.COMPLETED
+
 
 def test_execute_resolves_executor_using_job_category_and_mode(
     service,
@@ -362,6 +368,7 @@ def test_progress_report_persists_total_and_processed_items(
 def test_multiple_progress_reports_persist_latest_progress(
     service,
     repository,
+    provider,
     configuration,
 ):
     def report_progress(managed_job, context):
@@ -374,7 +381,7 @@ def test_multiple_progress_reports_persist_latest_progress(
             processed_items=60,
         )
 
-    service._executor_provider.executor = RecordingExecutor(
+    provider.executor = RecordingExecutor(
         callback=report_progress,
     )
 
@@ -481,12 +488,13 @@ def test_execution_without_cancellation_completes_normally(
 def test_executor_failure_marks_job_failed(
     service,
     repository,
+    provider,
     configuration,
 ):
     def fail_execution(managed_job, context):
         raise RuntimeError("simulated executor failure")
 
-    service._executor_provider.executor = RecordingExecutor(
+    provider.executor = RecordingExecutor(
         callback=fail_execution,
     )
 
@@ -507,6 +515,7 @@ def test_executor_failure_marks_job_failed(
 def test_executor_failure_preserves_original_exception_as_cause(
     service,
     repository,
+    provider,
     configuration,
 ):
     original_error = RuntimeError("simulated executor failure")
@@ -514,7 +523,7 @@ def test_executor_failure_preserves_original_exception_as_cause(
     def fail_execution(managed_job, context):
         raise original_error
 
-    service._executor_provider.executor = RecordingExecutor(
+    provider.executor = RecordingExecutor(
         callback=fail_execution,
     )
 
@@ -532,6 +541,7 @@ def test_executor_failure_preserves_original_exception_as_cause(
 def test_executor_failure_preserves_reported_progress(
     service,
     repository,
+    provider,
     configuration,
 ):
     def report_then_fail(managed_job, context):
@@ -541,7 +551,7 @@ def test_executor_failure_preserves_reported_progress(
         )
         raise RuntimeError("executor stopped")
 
-    service._executor_provider.executor = RecordingExecutor(
+    provider.executor = RecordingExecutor(
         callback=report_then_fail,
     )
 
@@ -588,11 +598,14 @@ def test_execute_next_executes_oldest_queued_job(
         executor_provider=provider,
     )
 
+    base_time = datetime(2027, 1, 1, tzinfo=timezone.utc)
+
     first = persist(
         repository,
         make_managed_job(
             configuration,
             category=JobCategory.SALE,
+            created_at=base_time,
         ),
     )
     second = persist(
@@ -600,6 +613,7 @@ def test_execute_next_executes_oldest_queued_job(
         make_managed_job(
             configuration,
             category=JobCategory.RENT,
+            created_at=base_time + timedelta(seconds=1),
         ),
     )
     third = persist(
@@ -607,6 +621,7 @@ def test_execute_next_executes_oldest_queued_job(
         make_managed_job(
             configuration,
             category=JobCategory.SOLD,
+            created_at=base_time + timedelta(seconds=2),
         ),
     )
 
@@ -676,18 +691,23 @@ def test_execute_next_processes_queued_jobs_in_fifo_order(
         executor_provider=provider,
     )
 
+    base_time = datetime(2027, 1, 1, tzinfo=timezone.utc)
+
     jobs = [
         persist(
             repository,
             make_managed_job(
                 configuration,
                 category=category,
+                created_at=base_time + timedelta(seconds=index),
             ),
         )
-        for category in (
-            JobCategory.SALE,
-            JobCategory.RENT,
-            JobCategory.SOLD,
+        for index, category in enumerate(
+            (
+                JobCategory.SALE,
+                JobCategory.RENT,
+                JobCategory.SOLD,
+            )
         )
     ]
 
