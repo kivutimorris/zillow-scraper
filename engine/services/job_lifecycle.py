@@ -1,5 +1,6 @@
 """Persisted job lifecycle transitions and restart recovery."""
 
+from collections.abc import Callable
 from copy import deepcopy
 from uuid import UUID
 
@@ -43,7 +44,7 @@ class JobLifecycleService:
     def _persist_change(
         self,
         managed_job: ManagedJob,
-        operation,
+        operation: Callable[[], None],
     ) -> ManagedJob:
         """Apply a mutation and persist it, restoring memory on failure."""
         job = managed_job.job
@@ -51,7 +52,7 @@ class JobLifecycleService:
 
         try:
             operation()
-        except (TypeError, ValueError) as exc:
+        except Exception as exc:
             try:
                 self._restore_job(job, snapshot)
             except Exception as rollback_error:
@@ -61,7 +62,7 @@ class JobLifecycleService:
                 ) from rollback_error
 
             raise JobLifecycleTransitionError(
-                f"Invalid job lifecycle operation: {exc}"
+                f"Lifecycle operation failed: {exc}"
             ) from exc
 
         try:
@@ -82,13 +83,17 @@ class JobLifecycleService:
         self,
         job_id: UUID,
         new_status: JobStatus,
+        failure_reason: str | None = None,
     ) -> ManagedJob:
         """Transition a persisted job to an allowed next status."""
         managed_job = self._repository.get(job_id)
 
         return self._persist_change(
             managed_job,
-            lambda: managed_job.job.transition_to(new_status),
+            lambda: managed_job.job.transition_to(
+                new_status,
+                failure_reason=failure_reason,
+            ),
         )
 
     def request_cancellation(self, job_id: UUID) -> ManagedJob:
