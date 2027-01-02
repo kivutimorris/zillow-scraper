@@ -78,6 +78,35 @@ class ThreadLocalSQLiteRepository:
     def list_all(self):
         return self._repository().list_all()
 
+    def claim_queued(self, job_id):
+        return self._repository().claim_queued(job_id)
+
+    def transition(self, job_id, new_status, failure_reason=None):
+        return self._repository().transition(
+            job_id,
+            new_status,
+            failure_reason=failure_reason,
+        )
+
+    def update_progress(
+        self,
+        job_id,
+        *,
+        total_items,
+        processed_items,
+    ):
+        return self._repository().update_progress(
+            job_id,
+            total_items=total_items,
+            processed_items=processed_items,
+        )
+
+    def request_cancellation(self, job_id):
+        return self._repository().request_cancellation(job_id)
+
+    def acknowledge_cancellation(self, job_id):
+        return self._repository().acknowledge_cancellation(job_id)
+
     def close_current_thread(self):
         """Close the SQLite connection owned by the calling thread."""
         repository = getattr(self.local, "repository", None)
@@ -190,6 +219,7 @@ def test_concurrent_execution_claim_executes_job_only_once(tmp_path):
         # Exactly one caller must execute successfully.
         assert len(results) == 1
         assert len(errors) == 1
+        assert isinstance(errors[0], JobExecutionConflictError)
 
         # The losing caller must not execute the job.
         assert executor.calls == [managed_job.job.id]

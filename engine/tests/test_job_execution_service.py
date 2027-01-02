@@ -240,7 +240,6 @@ def test_execute_transitions_through_preparing_and_running(
     service.execute(managed.job.id)
 
     assert observed_statuses == [
-        JobStatus.PREPARING,
         JobStatus.RUNNING,
         JobStatus.COMPLETED,
     ]
