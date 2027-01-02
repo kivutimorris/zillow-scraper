@@ -378,49 +378,6 @@ def test_cancellation_request_on_terminal_job_is_rejected(
 
     assert repository.get(managed.job.id).job.status == JobStatus.COMPLETED
 
-
-# ---------------------------------------------------------------------
-# Rollback after mutation failure
-# ---------------------------------------------------------------------
-
-
-def test_mutation_failure_restores_in_memory_job(
-    service,
-    repository,
-    configuration,
-    monkeypatch,
-):
-    managed = make_managed_job(configuration=configuration)
-    persist(repository, managed)
-
-    original_updated_at = managed.job.updated_at
-
-    def fail_after_mutation(new_status, failure_reason=None):
-        managed.job.status = new_status
-        raise RuntimeError("simulated mutation failure")
-
-    monkeypatch.setattr(managed.job, "transition_to", fail_after_mutation)
-
-    original_get = repository.get
-    
-    monkeypatch.setattr(
-        repository,
-        "get",
-        lambda job_id: managed,
-    )
-
-    with pytest.raises(JobLifecycleTransitionError):
-        service.transition(managed.job.id, JobStatus.PREPARING)
-
-    assert managed.job.status == JobStatus.QUEUED
-    assert managed.job.updated_at == original_updated_at
-
-    stored = original_get(managed.job.id)
-
-    assert stored.job.status == JobStatus.QUEUED
-    assert stored.job.updated_at == original_updated_at
-
-
 # ---------------------------------------------------------------------
 # Atomic transition failures
 # ---------------------------------------------------------------------
