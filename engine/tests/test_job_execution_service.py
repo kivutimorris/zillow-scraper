@@ -184,21 +184,52 @@ def test_execute_transitions_through_preparing_and_running(
     service,
     repository,
     lifecycle,
+    provider,
     configuration,
 ):
     observed_statuses = []
 
+    class RecordingLifecycle:
+        def __init__(self, delegate):
+            self.delegate = delegate
+
+        def transition(
+            self,
+            job_id,
+            new_status,
+            failure_reason=None,
+        ):
+            observed_statuses.append(new_status)
+            return self.delegate.transition(
+                job_id,
+                new_status,
+                failure_reason=failure_reason,
+            )
+
+        def request_cancellation(self, job_id):
+            return self.delegate.request_cancellation(job_id)
+
+        def acknowledge_cancellation(self, job_id):
+            return self.delegate.acknowledge_cancellation(job_id)
+
+    recording_lifecycle = RecordingLifecycle(lifecycle)
+
     def record_status(managed_job, context):
-        observed_statuses.append(
-            repository.get(managed_job.job.id).job.status
+        assert repository.get(managed_job.job.id).job.status == (
+            JobStatus.RUNNING
         )
 
-    executor = RecordingExecutor(callback=record_status)
-    service._executor_provider.executor = executor
+    provider.executor = RecordingExecutor(callback=record_status)
 
     managed = persist(
         repository,
         make_managed_job(configuration),
+    )
+
+    service = JobExecutionService(
+        repository=repository,
+        lifecycle=recording_lifecycle,
+        executor_provider=provider,
     )
 
     service.execute(managed.job.id)
@@ -206,9 +237,9 @@ def test_execute_transitions_through_preparing_and_running(
     assert observed_statuses == [
         JobStatus.PREPARING,
         JobStatus.RUNNING,
+        JobStatus.COMPLETED,
     ]
     assert repository.get(managed.job.id).job.status == JobStatus.COMPLETED
-
 
 def test_execute_resolves_executor_using_job_category_and_mode(
     service,
@@ -312,7 +343,6 @@ def test_progress_report_persists_total_and_processed_items(
         )
 
     provider.executor = RecordingExecutor(callback=report_progress)
-    service._executor_provider.executor = executor
 
     managed = persist(
         repository,
