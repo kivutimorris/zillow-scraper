@@ -77,5 +77,5 @@ class JobExecution(Protocol):
         ...
 
     def execute_next(self) -> ManagedJob | None:
-        """Execute the next queued job, or return None if the queue is empty."""
+        """Execute the next queued job in FIFO order, or return None if empty."""
         ...
