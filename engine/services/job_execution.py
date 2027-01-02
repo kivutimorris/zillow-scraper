@@ -12,7 +12,11 @@ from engine.contracts.job_execution import (
 )
 from engine.contracts.job_lifecycle import JobLifecycle
 from engine.contracts.job_management import ManagedJob
-from engine.contracts.job_repository import JobRepository
+from engine.contracts.job_repository import (
+    JobCancellationConflictError,
+    JobClaimConflictError,
+    JobRepository,
+)
 
 
 class _JobExecutionContext:
@@ -39,8 +43,7 @@ class _JobExecutionContext:
         total_items: int,
         processed_items: int,
     ) -> None:
-        """Validate and persist progress for the running job."""
-
+        """Validate and atomically persist execution progress."""
         if (
             isinstance(total_items, bool)
             or not isinstance(total_items, int)
@@ -64,25 +67,11 @@ class _JobExecutionContext:
                 "processed_items cannot exceed total_items"
             )
 
-        managed_job = self._repository.get(self._job_id)
-        job = managed_job.job
-
-        if job.status != JobStatus.RUNNING:
-            raise ValueError(
-                "Progress can only be reported while the job is running"
-            )
-
-        if processed_items < job.processed_items:
-            raise ValueError(
-                "processed_items cannot decrease"
-            )
-
-        # Set the total before calling update_progress because the Job
-        # contract validates processed_items against total_items.
-        job.total_items = total_items
-        job.update_progress(processed_items)
-
-        self._repository.update(managed_job)
+        self._repository.update_progress(
+            self._job_id,
+            total_items=total_items,
+            processed_items=processed_items,
+        )
 
 
 class JobExecutionService:
@@ -125,25 +114,19 @@ class JobExecutionService:
         self._executor_provider = executor_provider
 
     def execute(self, job_id: UUID) -> ManagedJob:
-        """Execute one persisted queued job."""
-
+        """Atomically claim and execute one persisted queued job."""
         if not isinstance(job_id, UUID):
             raise TypeError("job_id must be a UUID")
 
-        managed_job = self._repository.get(job_id)
-
-        if managed_job.job.status != JobStatus.QUEUED:
+        try:
+            managed_job = self._repository.claim_queued(job_id)
+        except JobClaimConflictError as exc:
             raise JobExecutionConflictError(
-                f"Job {job_id} cannot be executed because its status is "
-                f"{managed_job.job.status.value!r}, not 'queued'"
-            )
+                f"Job {job_id} cannot be claimed for execution"
+            ) from exc
 
-        # The lifecycle service owns all status transitions.
-        self._lifecycle.transition(
-            job_id,
-            JobStatus.PREPARING,
-        )
-
+        # claim_queued() atomically moves QUEUED to PREPARING.
+        # The lifecycle service owns the subsequent transition.
         managed_job = self._lifecycle.transition(
             job_id,
             JobStatus.RUNNING,
@@ -169,7 +152,6 @@ class JobExecutionService:
                 failure_reason = type(exc).__name__
 
             # Preserve progress already reported by the executor.
-            # The lifecycle service performs the FAILED transition.
             try:
                 self._lifecycle.transition(
                     job_id,
@@ -186,19 +168,19 @@ class JobExecutionService:
                 f"Executor failed for job {job_id}: {failure_reason}"
             ) from exc
 
-        # Re-read cancellation state after the executor returns. A request
-        # may have been made while the executor was running.
-        if context.cancellation_requested:
+        # Completion and cancellation are competing atomic repository
+        # operations. If cancellation committed first, completion fails
+        # with JobCancellationConflictError and cancellation is acknowledged.
+        try:
+            return self._lifecycle.transition(
+                job_id,
+                JobStatus.COMPLETED,
+            )
+        except JobCancellationConflictError:
             return self._lifecycle.acknowledge_cancellation(job_id)
-
-        return self._lifecycle.transition(
-            job_id,
-            JobStatus.COMPLETED,
-        )
 
     def execute_next(self) -> ManagedJob | None:
         """Execute the oldest queued job, or return None when the queue is empty."""
-
         for managed_job in self._repository.list_all():
             if managed_job.job.status == JobStatus.QUEUED:
                 return self.execute(managed_job.job.id)
