@@ -2,6 +2,8 @@
 
 import json
 import sqlite3
+import threading
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -22,6 +24,8 @@ from engine.contracts.job_repository import (
     CorruptJobRecordError,
     DuplicatePersistedJobError,
     InvalidManagedJobForPersistenceError,
+    JobCancellationConflictError,
+    JobClaimConflictError,
     JobPersistenceError,
     PersistedJobNotFoundError,
 )
@@ -48,14 +52,21 @@ class SQLiteJobRepository:
 
         self._database_path = str(database_path)
         self._closed = False
+        self._lock = threading.RLock()
 
         try:
             self._connection = sqlite3.connect(
                 self._database_path,
                 timeout=5.0,
+                isolation_level=None,
+                check_same_thread=False,
             )
             self._connection.row_factory = sqlite3.Row
-            self._initialize_schema()
+            self._connection.execute("PRAGMA busy_timeout = 5000")
+
+            with self._lock:
+                self._initialize_schema()
+
         except sqlite3.Error as exc:
             raise JobPersistenceError(
                 f"Could not initialize job database: {exc}"
@@ -67,8 +78,8 @@ class SQLiteJobRepository:
 
     def _initialize_schema(self) -> None:
         """Create the jobs table if it does not already exist."""
-        with self._connection:
-            self._connection.execute(self._SCHEMA)
+        self._ensure_open()
+        self._connection.execute(self._SCHEMA)
 
     @staticmethod
     def _validate_managed_job(managed_job: ManagedJob) -> None:
@@ -196,67 +207,21 @@ class SQLiteJobRepository:
     @staticmethod
     def _validate_job_id(job_id: UUID) -> None:
         if not isinstance(job_id, UUID):
-            raise PersistedJobNotFoundError(
-                "job_id must be a UUID"
-            )
+            raise PersistedJobNotFoundError("job_id must be a UUID")
 
-    def create(self, managed_job: ManagedJob) -> None:
-        """Insert a new record; never replace an existing job."""
-        self._ensure_open()
-        self._validate_managed_job(managed_job)
-
-        job_id = managed_job.job.id
-        job_data = self._serialize_job(managed_job.job)
-
-        try:
-            with self._connection:
-                self._connection.execute(
-                    """
-                    INSERT INTO jobs (
-                        id,
-                        job_data,
-                        config_schema_version,
-                        config_payload
-                    )
-                    VALUES (?, ?, ?, ?)
-                    """,
-                    (
-                        str(job_id),
-                        job_data,
-                        managed_job.configuration.schema_version,
-                        managed_job.configuration.payload,
-                    ),
-                )
-        except sqlite3.IntegrityError as exc:
-            raise DuplicatePersistedJobError(
-                f"Job ID already exists: {job_id}"
-            ) from exc
-        except sqlite3.Error as exc:
-            raise JobPersistenceError(
-                f"Could not create job record: {exc}"
-            ) from exc
-
-    def get(self, job_id: UUID) -> ManagedJob:
-        """Retrieve one record by UUID."""
-        self._ensure_open()
-        self._validate_job_id(job_id)
-
-        try:
-            row = self._connection.execute(
-                """
-                SELECT
-                    job_data,
-                    config_schema_version,
-                    config_payload
-                FROM jobs
-                WHERE id = ?
-                """,
-                (str(job_id),),
-            ).fetchone()
-        except sqlite3.Error as exc:
-            raise JobPersistenceError(
-                f"Could not retrieve job record: {exc}"
-            ) from exc
+    def _fetch_managed_job(self, job_id: UUID) -> ManagedJob:
+        """Fetch and reconstruct a job while the connection lock is held."""
+        row = self._connection.execute(
+            """
+            SELECT
+                job_data,
+                config_schema_version,
+                config_payload
+            FROM jobs
+            WHERE id = ?
+            """,
+            (str(job_id),),
+        ).fetchone()
 
         if row is None:
             raise PersistedJobNotFoundError(
@@ -276,16 +241,149 @@ class SQLiteJobRepository:
 
         return managed_job
 
+    def _mutate_job(
+        self,
+        job_id: UUID,
+        mutator: Callable[[ManagedJob], ManagedJob],
+    ) -> ManagedJob:
+        """Atomically read, mutate, validate, and persist one job.
+
+        BEGIN IMMEDIATE acquires SQLite's write reservation before the
+        record is read. This prevents another writer from modifying the
+        record between the read and the update.
+
+        The repository lock also prevents threads sharing this repository
+        instance from interleaving operations on its SQLite connection.
+        """
+        self._validate_job_id(job_id)
+
+        if not callable(mutator):
+            raise TypeError("mutator must be callable")
+
+        with self._lock:
+            self._ensure_open()
+
+            transaction_started = False
+
+            try:
+                self._connection.execute("BEGIN IMMEDIATE")
+                transaction_started = True
+
+                managed_job = self._fetch_managed_job(job_id)
+
+                updated_managed_job = mutator(managed_job)
+
+                if not isinstance(updated_managed_job, ManagedJob):
+                    raise InvalidManagedJobForPersistenceError(
+                        "Job mutator must return a ManagedJob"
+                    )
+
+                if updated_managed_job.job.id != job_id:
+                    raise InvalidManagedJobForPersistenceError(
+                        "Job mutator cannot change the job ID"
+                    )
+
+                self._validate_managed_job(updated_managed_job)
+
+                job_data = self._serialize_job(updated_managed_job.job)
+
+                cursor = self._connection.execute(
+                    """
+                    UPDATE jobs
+                    SET job_data = ?
+                    WHERE id = ?
+                    """,
+                    (job_data, str(job_id)),
+                )
+
+                if cursor.rowcount != 1:
+                    raise PersistedJobNotFoundError(
+                        f"Job ID does not exist: {job_id}"
+                    )
+
+                self._connection.execute("COMMIT")
+                transaction_started = False
+
+                return updated_managed_job
+
+            except BaseException:
+                if transaction_started:
+                    try:
+                        self._connection.execute("ROLLBACK")
+                    except sqlite3.Error:
+                        # Preserve the original exception.
+                        pass
+
+                raise
+
+    def create(self, managed_job: ManagedJob) -> None:
+        """Insert a new record; never replace an existing job."""
+        with self._lock:
+            self._ensure_open()
+            self._validate_managed_job(managed_job)
+
+            job_id = managed_job.job.id
+            job_data = self._serialize_job(managed_job.job)
+
+            try:
+                self._connection.execute(
+                    """
+                    INSERT INTO jobs (
+                        id,
+                        job_data,
+                        config_schema_version,
+                        config_payload
+                    )
+                    VALUES (?, ?, ?, ?)
+                    """,
+                    (
+                        str(job_id),
+                        job_data,
+                        managed_job.configuration.schema_version,
+                        managed_job.configuration.payload,
+                    ),
+                )
+
+            except sqlite3.IntegrityError as exc:
+                raise DuplicatePersistedJobError(
+                    f"Job ID already exists: {job_id}"
+                ) from exc
+
+            except sqlite3.Error as exc:
+                raise JobPersistenceError(
+                    f"Could not create job record: {exc}"
+                ) from exc
+
+    def get(self, job_id: UUID) -> ManagedJob:
+        """Retrieve one record by UUID."""
+        with self._lock:
+            self._ensure_open()
+            self._validate_job_id(job_id)
+
+            try:
+                return self._fetch_managed_job(job_id)
+
+            except PersistedJobNotFoundError:
+                raise
+
+            except CorruptJobRecordError:
+                raise
+
+            except sqlite3.Error as exc:
+                raise JobPersistenceError(
+                    f"Could not retrieve job record: {exc}"
+                ) from exc
+
     def update(self, managed_job: ManagedJob) -> None:
         """Update an existing record without inserting a new one."""
-        self._ensure_open()
-        self._validate_managed_job(managed_job)
+        with self._lock:
+            self._ensure_open()
+            self._validate_managed_job(managed_job)
 
-        job_id = managed_job.job.id
-        job_data = self._serialize_job(managed_job.job)
+            job_id = managed_job.job.id
+            job_data = self._serialize_job(managed_job.job)
 
-        try:
-            with self._connection:
+            try:
                 cursor = self._connection.execute(
                     """
                     UPDATE jobs
@@ -308,71 +406,216 @@ class SQLiteJobRepository:
                         f"Job ID does not exist: {job_id}"
                     )
 
-        except PersistedJobNotFoundError:
-            raise
-        except sqlite3.Error as exc:
-            raise JobPersistenceError(
-                f"Could not update job record: {exc}"
-            ) from exc
+            except PersistedJobNotFoundError:
+                raise
+
+            except sqlite3.Error as exc:
+                raise JobPersistenceError(
+                    f"Could not update job record: {exc}"
+                ) from exc
 
     def list_all(self) -> tuple[ManagedJob, ...]:
         """Return every persisted job ordered by creation time and ID."""
-        self._ensure_open()
+        with self._lock:
+            self._ensure_open()
 
-        try:
-            rows = self._connection.execute(
-                """
-                SELECT
-                    id,
-                    job_data,
-                    config_schema_version,
-                    config_payload
-                FROM jobs
-                ORDER BY
-                    json_extract(job_data, '$.created_at'),
-                    id
-                """
-            ).fetchall()
-        except sqlite3.Error as exc:
-            raise JobPersistenceError(
-                f"Could not list job records: {exc}"
-            ) from exc
+            try:
+                rows = self._connection.execute(
+                    """
+                    SELECT
+                        id,
+                        job_data,
+                        config_schema_version,
+                        config_payload
+                    FROM jobs
+                    ORDER BY
+                        json_extract(job_data, '$.created_at'),
+                        id
+                    """
+                ).fetchall()
 
-        managed_jobs = []
+                managed_jobs = []
 
-        for row in rows:
-            managed_job = self._deserialize_managed_job(
-                row["job_data"],
-                row["config_schema_version"],
-                row["config_payload"],
-            )
+                for row in rows:
+                    managed_job = self._deserialize_managed_job(
+                        row["job_data"],
+                        row["config_schema_version"],
+                        row["config_payload"],
+                    )
 
-            if str(managed_job.job.id) != row["id"]:
-                raise CorruptJobRecordError(
-                    "Stored job ID does not match its database key"
+                    if str(managed_job.job.id) != row["id"]:
+                        raise CorruptJobRecordError(
+                            "Stored job ID does not match its database key"
+                        )
+
+                    managed_jobs.append(managed_job)
+
+                return tuple(managed_jobs)
+
+            except CorruptJobRecordError:
+                raise
+
+            except sqlite3.Error as exc:
+                raise JobPersistenceError(
+                    f"Could not list job records: {exc}"
+                ) from exc
+
+    def claim_queued(self, job_id: UUID) -> ManagedJob:
+        """Atomically claim a queued job by transitioning it to PREPARING."""
+
+        def mutate(managed_job: ManagedJob) -> ManagedJob:
+            if managed_job.job.status != JobStatus.QUEUED:
+                raise JobClaimConflictError(
+                    "Job is no longer QUEUED and cannot be claimed: "
+                    f"{job_id}"
                 )
 
-            managed_jobs.append(managed_job)
+            managed_job.job.transition_to(JobStatus.PREPARING)
+            return managed_job
 
-        return tuple(managed_jobs)
+        try:
+            return self._mutate_job(job_id, mutate)
+
+        except JobClaimConflictError:
+            raise
+
+        except sqlite3.Error as exc:
+            raise JobPersistenceError(
+                f"Could not claim queued job: {exc}"
+            ) from exc
+
+    def transition(
+        self,
+        job_id: UUID,
+        new_status: JobStatus,
+        failure_reason: str | None = None,
+    ) -> ManagedJob:
+        """Atomically transition a job using its latest persisted state."""
+
+        def mutate(managed_job: ManagedJob) -> ManagedJob:
+            job = managed_job.job
+
+            if (
+                new_status == JobStatus.COMPLETED
+                and job.cancellation_requested
+            ):
+                raise JobCancellationConflictError(
+                    "A pending cancellation request prevents completion"
+                )
+
+            job.transition_to(
+                new_status,
+                failure_reason=failure_reason,
+            )
+            return managed_job
+
+        try:
+            return self._mutate_job(job_id, mutate)
+
+        except JobCancellationConflictError:
+            raise
+
+        except sqlite3.Error as exc:
+            raise JobPersistenceError(
+                f"Could not transition job: {exc}"
+            ) from exc
+
+    def update_progress(
+        self,
+        job_id: UUID,
+        *,
+        total_items: int | None,
+        processed_items: int,
+    ) -> ManagedJob:
+        """Atomically update progress without overwriting cancellation state."""
+
+        if total_items is not None:
+            if (
+                isinstance(total_items, bool)
+                or not isinstance(total_items, int)
+                or total_items < 0
+            ):
+                raise ValueError(
+                    "total_items must be a non-negative integer or None"
+                )
+
+        if (
+            isinstance(processed_items, bool)
+            or not isinstance(processed_items, int)
+            or processed_items < 0
+        ):
+            raise ValueError(
+                "processed_items must be a non-negative integer"
+            )
+
+        def mutate(managed_job: ManagedJob) -> ManagedJob:
+            job = managed_job.job
+
+            if total_items is not None:
+                job.total_items = total_items
+
+            job.update_progress(processed_items)
+            return managed_job
+
+        try:
+            return self._mutate_job(job_id, mutate)
+
+        except sqlite3.Error as exc:
+            raise JobPersistenceError(
+                f"Could not update job progress: {exc}"
+            ) from exc
+
+    def request_cancellation(self, job_id: UUID) -> ManagedJob:
+        """Atomically request cancellation for a non-terminal job."""
+
+        def mutate(managed_job: ManagedJob) -> ManagedJob:
+            managed_job.job.request_cancellation()
+            return managed_job
+
+        try:
+            return self._mutate_job(job_id, mutate)
+
+        except sqlite3.Error as exc:
+            raise JobPersistenceError(
+                f"Could not request job cancellation: {exc}"
+            ) from exc
+
+    def acknowledge_cancellation(self, job_id: UUID) -> ManagedJob:
+        """Atomically acknowledge a pending cancellation request."""
+
+        def mutate(managed_job: ManagedJob) -> ManagedJob:
+            managed_job.job.acknowledge_cancellation()
+            return managed_job
+
+        try:
+            return self._mutate_job(job_id, mutate)
+
+        except sqlite3.Error as exc:
+            raise JobPersistenceError(
+                f"Could not acknowledge job cancellation: {exc}"
+            ) from exc
 
     def close(self) -> None:
         """Close the underlying SQLite connection."""
-        if self._closed:
-            return
+        with self._lock:
+            if self._closed:
+                return
 
-        try:
-            self._connection.close()
-        except sqlite3.Error as exc:
-            raise JobPersistenceError(
-                f"Could not close job database: {exc}"
-            ) from exc
-        finally:
-            self._closed = True
+            try:
+                self._connection.close()
+
+            except sqlite3.Error as exc:
+                raise JobPersistenceError(
+                    f"Could not close job database: {exc}"
+                ) from exc
+
+            finally:
+                self._closed = True
 
     def __enter__(self) -> "SQLiteJobRepository":
-        self._ensure_open()
-        return self
+        with self._lock:
+            self._ensure_open()
+            return self
 
     def __exit__(self, exc_type, exc_value, traceback) -> None:
         self.close()
