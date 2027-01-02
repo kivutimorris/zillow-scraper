@@ -378,6 +378,7 @@ def test_cancellation_request_on_terminal_job_is_rejected(
 
     assert repository.get(managed.job.id).job.status == JobStatus.COMPLETED
 
+
 # ---------------------------------------------------------------------
 # Atomic transition failures
 # ---------------------------------------------------------------------
@@ -417,7 +418,6 @@ def test_unexpected_transition_failure_propagates_without_changing_record(
         make_managed_job(configuration=configuration),
     )
 
-    original_transition = repository.transition
     original_record = repository.get(managed.job.id)
 
     def fail_transition(job_id, new_status, failure_reason=None):
