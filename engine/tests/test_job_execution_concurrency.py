@@ -10,7 +10,10 @@ from engine.contracts.job_management import (
     JobConfigurationSnapshot,
     ManagedJob,
 )
-from engine.services.job_execution import JobExecutionService
+from engine.services.job_execution import (
+    JobExecutionService,
+    _JobExecutionContext,
+)
 from engine.services.job_lifecycle import JobLifecycleService
 from engine.services.job_repository import SQLiteJobRepository
 
@@ -23,7 +26,12 @@ class ThreadLocalSQLiteRepository:
         self.local = __import__("threading").local()
         self.connections = []
         self.connections_lock = Lock()
+
         self.read_barrier = None
+        self.read_barrier_threads = set()
+
+        self.claim_read_barrier = None
+        self.claim_read_threads = set()
 
     def _repository(self):
         repository = getattr(self.local, "repository", None)
@@ -42,13 +50,27 @@ class ThreadLocalSQLiteRepository:
 
     def get(self, job_id):
         result = self._repository().get(job_id)
+        thread_name = current_thread().name
 
-        barrier = self.read_barrier
+        # Synchronize the two initial execution reads. Both callers must
+        # receive the QUEUED snapshot before either can proceed.
+        claim_barrier = self.claim_read_barrier
         if (
-            barrier is not None
-            and current_thread().name in {"progress-writer", "cancel-writer"}
+            claim_barrier is not None
+            and thread_name in self.claim_read_threads
+            and not getattr(self.local, "claim_read_completed", False)
         ):
-            barrier.wait(timeout=5)
+            self.local.claim_read_completed = True
+            claim_barrier.wait(timeout=5)
+
+        # Synchronize progress and cancellation reads to reproduce a
+        # stale read-modify-write race deterministically.
+        read_barrier = self.read_barrier
+        if (
+            read_barrier is not None
+            and thread_name in self.read_barrier_threads
+        ):
+            read_barrier.wait(timeout=5)
 
         return result
 
@@ -59,6 +81,7 @@ class ThreadLocalSQLiteRepository:
         return self._repository().list_all()
 
     def close_current_thread(self):
+        """Close the SQLite connection owned by the calling thread."""
         repository = getattr(self.local, "repository", None)
 
         if repository is not None:
@@ -116,7 +139,7 @@ def make_service(repository, executor):
 
 
 def test_concurrent_execution_claim_executes_job_only_once(tmp_path):
-    """Two callers must not both claim the same queued job."""
+    """Two callers reading QUEUED concurrently must not both claim a job."""
 
     database_path = tmp_path / "concurrent-claim.sqlite3"
     repository = ThreadLocalSQLiteRepository(database_path)
@@ -125,52 +148,81 @@ def test_concurrent_execution_claim_executes_job_only_once(tmp_path):
         managed_job = make_managed_job()
         repository.create(managed_job)
 
+        # Both execute() calls must complete their initial repository read
+        # before either caller proceeds to the lifecycle transition.
+        repository.claim_read_barrier = Barrier(2)
+        repository.claim_read_threads = {"executor-a", "executor-b"}
+
         executor_started = Event()
         release_executor = Event()
-        executor = RecordingExecutor(
-            callback=lambda job, context: (
-                executor_started.set(),
-                release_executor.wait(timeout=5),
-            )
-        )
+
+        def hold_executor(managed_job, context):
+            executor_started.set()
+
+            if not release_executor.wait(timeout=5):
+                raise TimeoutError("Executor release was not signalled")
+
+        executor = RecordingExecutor(callback=hold_executor)
 
         results = []
         errors = []
+        result_lock = Lock()
 
-        def execute_first():
+        def execute_job():
             try:
-                results.append(
-                    make_service(repository, executor).execute(
-                        managed_job.job.id
-                    )
+                result = make_service(repository, executor).execute(
+                    managed_job.job.id
                 )
+
+                with result_lock:
+                    results.append(result)
+
             except Exception as exc:
-                errors.append(exc)
+                with result_lock:
+                    errors.append(exc)
+
+            finally:
+                repository.close_current_thread()
 
         first_thread = Thread(
-            target=execute_first,
-            name="first-executor",
+            target=execute_job,
+            name="executor-a",
         )
+        second_thread = Thread(
+            target=execute_job,
+            name="executor-b",
+        )
+
         first_thread.start()
+        second_thread.start()
 
         try:
-            assert executor_started.wait(timeout=5)
+            first_thread.join(timeout=5)
+            second_thread.join(timeout=5)
 
-            second_service = make_service(repository, executor)
-
-            with pytest.raises(JobExecutionConflictError):
-                second_service.execute(managed_job.job.id)
+            assert not first_thread.is_alive()
+            assert not second_thread.is_alive()
 
         finally:
             release_executor.set()
+
             first_thread.join(timeout=5)
+            second_thread.join(timeout=5)
 
         assert not first_thread.is_alive()
-        assert errors == []
+        assert not second_thread.is_alive()
+
+        # Exactly one caller must execute successfully. The other caller
+        # must receive a claim conflict rather than execute the same job.
+        assert len(results) == 1
+        assert len(errors) == 1
+        assert isinstance(errors[0], JobExecutionConflictError)
+
         assert len(executor.calls) == 1
-        assert repository.get(managed_job.job.id).job.status == (
-            JobStatus.COMPLETED
-        )
+        assert executor.calls == [managed_job.job.id]
+
+        persisted = repository.get(managed_job.job.id)
+        assert persisted.job.status == JobStatus.COMPLETED
 
     finally:
         repository.close()
@@ -188,16 +240,25 @@ def test_concurrent_progress_and_cancellation_preserve_both_updates(
         managed_job = make_managed_job()
         repository.create(managed_job)
 
-        # Put the job in RUNNING before the two concurrent operations.
         lifecycle = JobLifecycleService(repository=repository)
         lifecycle.transition(managed_job.job.id, JobStatus.PREPARING)
         lifecycle.transition(managed_job.job.id, JobStatus.RUNNING)
 
         # Both operations read the same persisted snapshot before either
-        # is allowed to update it. This exposes stale read-modify-write loss.
+        # is allowed to update it.
         repository.read_barrier = Barrier(2)
+        repository.read_barrier_threads = {
+            "progress-writer",
+            "cancel-writer",
+        }
 
         errors = []
+        error_lock = Lock()
+
+        service_context = _JobExecutionContext(
+            job_id=managed_job.job.id,
+            repository=repository,
+        )
 
         def report_progress():
             try:
@@ -206,21 +267,19 @@ def test_concurrent_progress_and_cancellation_preserve_both_updates(
                     processed_items=40,
                 )
             except Exception as exc:
-                errors.append(exc)
+                with error_lock:
+                    errors.append(exc)
+            finally:
+                repository.close_current_thread()
 
         def request_cancellation():
             try:
                 lifecycle.request_cancellation(managed_job.job.id)
             except Exception as exc:
-                errors.append(exc)
-
-        # Use the execution service's real context implementation.
-        from engine.services.job_execution import _JobExecutionContext
-
-        service_context = _JobExecutionContext(
-            job_id=managed_job.job.id,
-            repository=repository,
-        )
+                with error_lock:
+                    errors.append(exc)
+            finally:
+                repository.close_current_thread()
 
         progress_thread = Thread(
             target=report_progress,
@@ -276,8 +335,8 @@ def test_accepted_cancellation_cannot_become_completion(tmp_path):
                 failure_reason=None,
             ):
                 if new_status == JobStatus.COMPLETED:
-                    # Pause after the execution service has checked
-                    # cancellation, but before completion is persisted.
+                    # Pause after execution has checked cancellation but
+                    # before the completion transition is persisted.
                     completion_reached.set()
 
                     if not cancellation_finished.wait(timeout=5):
@@ -301,6 +360,7 @@ def test_accepted_cancellation_cannot_become_completion(tmp_path):
         lifecycle = CoordinatedLifecycle(delegate)
 
         executor = RecordingExecutor()
+
         service = JobExecutionService(
             repository=repository,
             lifecycle=lifecycle,
@@ -311,11 +371,18 @@ def test_accepted_cancellation_cannot_become_completion(tmp_path):
 
         def request_cancellation():
             try:
-                assert completion_reached.wait(timeout=5)
+                if not completion_reached.wait(timeout=5):
+                    raise TimeoutError(
+                        "Completion transition was not reached"
+                    )
+
                 delegate.request_cancellation(managed_job.job.id)
+
             except Exception as exc:
                 cancellation_errors.append(exc)
+
             finally:
+                repository.close_current_thread()
                 cancellation_finished.set()
 
         cancellation_thread = Thread(
@@ -330,9 +397,11 @@ def test_accepted_cancellation_cannot_become_completion(tmp_path):
 
         assert not cancellation_thread.is_alive()
         assert cancellation_errors == []
+
         assert result.job.status == JobStatus.CANCELLED
 
         persisted = repository.get(managed_job.job.id)
+
         assert persisted.job.status == JobStatus.CANCELLED
         assert persisted.job.cancellation_requested is True
 
