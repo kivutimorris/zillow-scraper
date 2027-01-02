@@ -1,6 +1,5 @@
 """Concurrency-safety tests for managed job execution."""
 
-from copy import deepcopy
 from threading import Barrier, Event, Lock, Thread, current_thread
 
 import pytest
@@ -59,12 +58,15 @@ class ThreadLocalSQLiteRepository:
     def list_all(self):
         return self._repository().list_all()
 
-    def close(self):
-        with self.connections_lock:
-            connections = tuple(self.connections)
+    def close_current_thread(self):
+        repository = getattr(self.local, "repository", None)
 
-        for repository in connections:
+        if repository is not None:
             repository.close()
+            self.local.repository = None
+
+    def close(self):
+        self.close_current_thread()
 
 
 class RecordingExecutor:
@@ -94,6 +96,7 @@ def make_managed_job():
         job=Job(
             category=JobCategory.SALE,
             mode=JobMode.LOCAL,
+            status=JobStatus.QUEUED,
         ),
         configuration=JobConfigurationSnapshot.from_mapping(
             "1.0",
