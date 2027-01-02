@@ -246,6 +246,65 @@ def test_execute_transitions_through_preparing_and_running(
     assert repository.get(managed.job.id).job.status == JobStatus.COMPLETED
 
 
+def test_running_transition_failure_marks_preparing_job_failed(
+    repository,
+    lifecycle,
+    provider,
+    configuration,
+):
+    class FailingRunningLifecycle:
+        def __init__(self, delegate):
+            self.delegate = delegate
+            self.running_transition_attempts = 0
+
+        def transition(
+            self,
+            job_id,
+            new_status,
+            failure_reason=None,
+        ):
+            if new_status == JobStatus.RUNNING:
+                self.running_transition_attempts += 1
+                raise RuntimeError("simulated running transition failure")
+
+            return self.delegate.transition(
+                job_id,
+                new_status,
+                failure_reason=failure_reason,
+            )
+
+        def request_cancellation(self, job_id):
+            return self.delegate.request_cancellation(job_id)
+
+        def acknowledge_cancellation(self, job_id):
+            return self.delegate.acknowledge_cancellation(job_id)
+
+    recording_lifecycle = FailingRunningLifecycle(lifecycle)
+
+    managed = persist(
+        repository,
+        make_managed_job(configuration),
+    )
+
+    service = JobExecutionService(
+        repository=repository,
+        lifecycle=recording_lifecycle,
+        executor_provider=provider,
+    )
+
+    with pytest.raises(JobExecutorError):
+        service.execute(managed.job.id)
+
+    persisted = repository.get(managed.job.id)
+
+    assert recording_lifecycle.running_transition_attempts == 1
+    assert persisted.job.status == JobStatus.FAILED
+    assert persisted.job.failure_reason == (
+        "simulated running transition failure"
+    )
+    assert provider.executor.calls == []
+
+
 def test_execute_resolves_executor_using_job_category_and_mode(
     service,
     repository,
@@ -724,3 +783,36 @@ def test_execute_next_processes_queued_jobs_in_fifo_order(
     assert execution_order == [
         item.job.id for item in jobs
     ]
+
+
+def test_executor_exception_after_cancellation_marks_job_cancelled(
+    repository,
+    lifecycle,
+    configuration,
+):
+    def cancel_then_fail(managed_job, context):
+        lifecycle.request_cancellation(managed_job.job.id)
+        assert context.cancellation_requested is True
+        raise RuntimeError("executor stopped after cancellation")
+
+    executor = RecordingExecutor(callback=cancel_then_fail)
+    provider = RecordingExecutorProvider(executor)
+
+    service = JobExecutionService(
+        repository=repository,
+        lifecycle=lifecycle,
+        executor_provider=provider,
+    )
+
+    managed = persist(
+        repository,
+        make_managed_job(configuration),
+    )
+
+    result = service.execute(managed.job.id)
+    persisted = repository.get(managed.job.id)
+
+    assert result.job.status == JobStatus.CANCELLED
+    assert persisted.job.status == JobStatus.CANCELLED
+    assert persisted.job.cancellation_requested is True
+    assert persisted.job.failure_reason is None
