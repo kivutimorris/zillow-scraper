@@ -1,6 +1,5 @@
 """Service-level tests for managed job execution orchestration."""
 
-from uuid import uuid4
 
 import pytest
 
@@ -13,8 +12,10 @@ from engine.contracts.job import (
 from engine.contracts.job_execution import (
     InvalidJobExecutionDependencyError,
     JobExecution,
+    JobExecutionConflictError,
     JobExecutorError,
 )
+
 from engine.contracts.job_management import (
     JobConfigurationSnapshot,
     ManagedJob,
@@ -202,7 +203,10 @@ def test_execute_transitions_through_preparing_and_running(
 
     service.execute(managed.job.id)
 
-    assert observed_statuses == [JobStatus.RUNNING]
+    assert observed_statuses == [
+        JobStatus.PREPARING,
+        JobStatus.RUNNING,
+    ]
     assert repository.get(managed.job.id).job.status == JobStatus.COMPLETED
 
 
@@ -264,7 +268,7 @@ def test_execute_rejects_job_that_is_not_queued(
         ),
     )
 
-    with pytest.raises(Exception):
+    with pytest.raises(JobExecutionConflictError):
         service.execute(managed.job.id)
 
     assert repository.get(managed.job.id).job.status == JobStatus.RUNNING
@@ -284,7 +288,7 @@ def test_execute_does_not_call_executor_for_unclaimable_job(
         ),
     )
 
-    with pytest.raises(Exception):
+    with pytest.raises(JobExecutionConflictError):
         service.execute(managed.job.id)
 
     assert executor.calls == []
@@ -298,6 +302,7 @@ def test_execute_does_not_call_executor_for_unclaimable_job(
 def test_progress_report_persists_total_and_processed_items(
     service,
     repository,
+    provider,
     configuration,
 ):
     def report_progress(managed_job, context):
@@ -306,7 +311,7 @@ def test_progress_report_persists_total_and_processed_items(
             processed_items=25,
         )
 
-    executor = RecordingExecutor(callback=report_progress)
+    provider.executor = RecordingExecutor(callback=report_progress)
     service._executor_provider.executor = executor
 
     managed = persist(
