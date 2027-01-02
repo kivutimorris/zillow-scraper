@@ -100,9 +100,18 @@ class JobExecutionService:
                 "repository must implement the JobRepository contract"
             )
 
-        if not isinstance(lifecycle, JobLifecycle):
+        required_lifecycle_methods = (
+            "transition",
+            "request_cancellation",
+            "acknowledge_cancellation",
+        )
+
+        if not all(
+            callable(getattr(lifecycle, method, None))
+            for method in required_lifecycle_methods
+        ):
             raise InvalidJobExecutionDependencyError(
-                "lifecycle must implement the JobLifecycle contract"
+                "lifecycle must provide the required job lifecycle operations"
             )
 
         if not isinstance(executor_provider, JobExecutorProvider):
