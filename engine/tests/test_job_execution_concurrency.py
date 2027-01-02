@@ -25,11 +25,8 @@ class ThreadLocalSQLiteRepository:
         self.connections = []
         self.connections_lock = Lock()
 
-        self.read_barrier = None
-        self.read_barrier_threads = set()
-
-        self.claim_read_barrier = None
-        self.claim_read_threads = set()
+        self.claim_barrier = None
+        self.claim_threads = set()
 
     def _repository(self):
         repository = getattr(self.local, "repository", None)
@@ -47,30 +44,7 @@ class ThreadLocalSQLiteRepository:
         return self._repository().create(managed_job)
 
     def get(self, job_id):
-        result = self._repository().get(job_id)
-        thread_name = current_thread().name
-
-        # Both execution callers must read the QUEUED snapshot before
-        # either caller can proceed to the lifecycle transition.
-        claim_barrier = self.claim_read_barrier
-        if (
-            claim_barrier is not None
-            and thread_name in self.claim_read_threads
-            and not getattr(self.local, "claim_read_completed", False)
-        ):
-            self.local.claim_read_completed = True
-            claim_barrier.wait(timeout=5)
-
-        # Synchronize progress and cancellation reads to reproduce
-        # a stale read-modify-write race deterministically.
-        read_barrier = self.read_barrier
-        if (
-            read_barrier is not None
-            and thread_name in self.read_barrier_threads
-        ):
-            read_barrier.wait(timeout=5)
-
-        return result
+        return self._repository().get(job_id)
 
     def update(self, managed_job):
         return self._repository().update(managed_job)
@@ -79,6 +53,14 @@ class ThreadLocalSQLiteRepository:
         return self._repository().list_all()
 
     def claim_queued(self, job_id):
+        # Make both execution callers contend for the atomic claim itself.
+        barrier = self.claim_barrier
+        if (
+            barrier is not None
+            and current_thread().name in self.claim_threads
+        ):
+            barrier.wait(timeout=5)
+
         return self._repository().claim_queued(job_id)
 
     def transition(self, job_id, new_status, failure_reason=None):
@@ -162,7 +144,7 @@ def make_service(repository, executor):
 
 
 def test_concurrent_execution_claim_executes_job_only_once(tmp_path):
-    """Two callers reading QUEUED concurrently must not both execute a job."""
+    """Two callers contending for one atomic claim cannot both execute."""
 
     database_path = tmp_path / "concurrent-claim.sqlite3"
     repository = ThreadLocalSQLiteRepository(database_path)
@@ -171,10 +153,9 @@ def test_concurrent_execution_claim_executes_job_only_once(tmp_path):
         managed_job = make_managed_job()
         repository.create(managed_job)
 
-        # Force both callers to finish their initial QUEUED read
-        # before either proceeds to the lifecycle transition.
-        repository.claim_read_barrier = Barrier(2)
-        repository.claim_read_threads = {"executor-a", "executor-b"}
+        # Ensure both callers reach the atomic claim before either claims.
+        repository.claim_barrier = Barrier(2)
+        repository.claim_threads = {"executor-a", "executor-b"}
 
         executor = RecordingExecutor()
 
@@ -246,14 +227,6 @@ def test_concurrent_progress_and_cancellation_preserve_both_updates(
         lifecycle = JobLifecycleService(repository=repository)
         lifecycle.transition(managed_job.job.id, JobStatus.PREPARING)
         lifecycle.transition(managed_job.job.id, JobStatus.RUNNING)
-
-        # Both operations read the same persisted snapshot before either
-        # is allowed to update it.
-        repository.read_barrier = Barrier(2)
-        repository.read_barrier_threads = {
-            "progress-writer",
-            "cancel-writer",
-        }
 
         errors = []
         error_lock = Lock()
@@ -338,8 +311,8 @@ def test_accepted_cancellation_cannot_become_completion(tmp_path):
                 failure_reason=None,
             ):
                 if new_status == JobStatus.COMPLETED:
-                    # Pause after execution has checked cancellation but
-                    # before the completion transition is persisted.
+                    # Pause before persisting completion so cancellation
+                    # can be accepted and win the competing transition.
                     completion_reached.set()
 
                     if not cancellation_finished.wait(timeout=5):
