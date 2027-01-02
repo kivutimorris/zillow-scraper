@@ -126,18 +126,21 @@ class JobExecutionService:
             ) from exc
 
         # claim_queued() atomically moves QUEUED to PREPARING.
-        # The lifecycle service owns the subsequent transition.
-        managed_job = self._lifecycle.transition(
-            job_id,
-            JobStatus.RUNNING,
-        )
-
         context = _JobExecutionContext(
             job_id=job_id,
             repository=self._repository,
         )
 
         try:
+            # Include PREPARING -> RUNNING in the protected execution
+            # boundary. If this transition fails, the exception handler
+            # attempts to persist a FAILED state rather than leaving the
+            # job stranded in PREPARING.
+            managed_job = self._lifecycle.transition(
+                job_id,
+                JobStatus.RUNNING,
+            )
+
             executor = self._executor_provider.get_executor(
                 category=managed_job.job.category,
                 mode=managed_job.job.mode,
@@ -151,7 +154,25 @@ class JobExecutionService:
             if not failure_reason:
                 failure_reason = type(exc).__name__
 
-            # Preserve progress already reported by the executor.
+            # A persisted cancellation request takes precedence over an
+            # executor exception. This covers executors that stop by
+            # raising after observing a cancellation request.
+            try:
+                latest_job = self._repository.get(job_id)
+
+                if latest_job.job.cancellation_requested:
+                    return self._lifecycle.acknowledge_cancellation(
+                        job_id
+                    )
+
+            except Exception as cancellation_error:
+                raise JobExecutorError(
+                    f"Execution failed for job {job_id}, and its "
+                    "cancellation state could not be reconciled"
+                ) from cancellation_error
+
+            # No cancellation is pending: preserve the normal failure
+            # behavior and any progress already reported by the executor.
             try:
                 self._lifecycle.transition(
                     job_id,
