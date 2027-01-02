@@ -31,6 +31,7 @@ class JobLifecycle(Protocol):
         self,
         job_id: UUID,
         new_status: JobStatus,
+        failure_reason: str | None = None,
     ) -> ManagedJob:
         """Transition a persisted job to an allowed next status."""
         ...
