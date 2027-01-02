@@ -1,7 +1,5 @@
 """Tests for persisted job lifecycle transitions and recovery."""
 
-from datetime import timedelta
-
 import pytest
 
 from engine.contracts.job import (
@@ -12,7 +10,6 @@ from engine.contracts.job import (
 )
 from engine.contracts.job_lifecycle import (
     JobLifecycle,
-    JobLifecycleRollbackError,
     JobLifecycleTransitionError,
 )
 from engine.contracts.job_management import (
@@ -414,6 +411,9 @@ def test_mutation_failure_restores_in_memory_job(
 
     with pytest.raises(JobLifecycleTransitionError):
         service.transition(managed.job.id, JobStatus.PREPARING)
+
+    assert managed.job.status == JobStatus.QUEUED
+    assert managed.job.updated_at == original_updated_at
 
     stored = original_get(managed.job.id)
 
