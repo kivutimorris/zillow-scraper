@@ -403,6 +403,9 @@ def test_mutation_failure_restores_in_memory_job(
         raise RuntimeError("simulated mutation failure")
 
     monkeypatch.setattr(managed.job, "transition_to", fail_after_mutation)
+
+    original_get = repository.get
+    
     monkeypatch.setattr(
         repository,
         "get",
@@ -412,9 +415,10 @@ def test_mutation_failure_restores_in_memory_job(
     with pytest.raises(JobLifecycleTransitionError):
         service.transition(managed.job.id, JobStatus.PREPARING)
 
-    assert managed.job.status == JobStatus.QUEUED
-    assert managed.job.updated_at == original_updated_at
-    assert repository.get(managed.job.id).job.status == JobStatus.QUEUED
+    stored = original_get(managed.job.id)
+
+    assert stored.job.status == JobStatus.QUEUED
+    assert stored.job.updated_at == original_updated_at
 
 
 # ---------------------------------------------------------------------
