@@ -1,13 +1,11 @@
+
 """Persisted job lifecycle transitions and restart recovery."""
 
-from collections.abc import Callable
-from copy import deepcopy
 from uuid import UUID
 
 from engine.contracts.job import JobStatus
 from engine.contracts.job_lifecycle import (
     InvalidJobLifecycleDependencyError,
-    JobLifecycleRollbackError,
     JobLifecycleTransitionError,
 )
 from engine.contracts.job_management import ManagedJob
@@ -36,48 +34,14 @@ class JobLifecycleService:
         self._repository = repository
 
     @staticmethod
-    def _restore_job(job, snapshot) -> None:
-        """Restore a mutable Job after a failed operation."""
-        job.__dict__.clear()
-        job.__dict__.update(deepcopy(snapshot.__dict__))
-
-    def _persist_change(
-        self,
-        managed_job: ManagedJob,
-        operation: Callable[[], None],
-    ) -> ManagedJob:
-        """Apply a mutation and persist it, restoring memory on failure."""
-        job = managed_job.job
-        snapshot = deepcopy(job)
-
+    def _translate_transition_error(operation):
+        """Translate invalid job-state mutations into lifecycle errors."""
         try:
-            operation()
-        except Exception as exc:
-            try:
-                self._restore_job(job, snapshot)
-            except Exception as rollback_error:
-                raise JobLifecycleRollbackError(
-                    "Lifecycle operation failed and in-memory state "
-                    "could not be restored"
-                ) from rollback_error
-
+            return operation()
+        except (TypeError, ValueError) as exc:
             raise JobLifecycleTransitionError(
                 f"Lifecycle operation failed: {exc}"
             ) from exc
-
-        try:
-            self._repository.update(managed_job)
-        except Exception:
-            try:
-                self._restore_job(job, snapshot)
-            except Exception as rollback_error:
-                raise JobLifecycleRollbackError(
-                    "Job persistence failed and in-memory state "
-                    "could not be restored"
-                ) from rollback_error
-            raise
-
-        return managed_job
 
     def transition(
         self,
@@ -85,33 +49,25 @@ class JobLifecycleService:
         new_status: JobStatus,
         failure_reason: str | None = None,
     ) -> ManagedJob:
-        """Transition a persisted job to an allowed next status."""
-        managed_job = self._repository.get(job_id)
-
-        return self._persist_change(
-            managed_job,
-            lambda: managed_job.job.transition_to(
+        """Atomically transition a persisted job to an allowed next status."""
+        return self._translate_transition_error(
+            lambda: self._repository.transition(
+                job_id,
                 new_status,
                 failure_reason=failure_reason,
-            ),
+            )
         )
 
     def request_cancellation(self, job_id: UUID) -> ManagedJob:
-        """Persist a cancellation request without changing job status."""
-        managed_job = self._repository.get(job_id)
-
-        return self._persist_change(
-            managed_job,
-            managed_job.job.request_cancellation,
+        """Atomically persist a cancellation request."""
+        return self._translate_transition_error(
+            lambda: self._repository.request_cancellation(job_id)
         )
 
     def acknowledge_cancellation(self, job_id: UUID) -> ManagedJob:
-        """Persist acknowledgement of a pending cancellation request."""
-        managed_job = self._repository.get(job_id)
-
-        return self._persist_change(
-            managed_job,
-            managed_job.job.acknowledge_cancellation,
+        """Atomically acknowledge a pending cancellation request."""
+        return self._translate_transition_error(
+            lambda: self._repository.acknowledge_cancellation(job_id)
         )
 
     def recover_interrupted_jobs(self) -> tuple[ManagedJob, ...]:
@@ -122,17 +78,21 @@ class JobLifecycleService:
         """
         recovered: list[ManagedJob] = []
 
-        for managed_job in self._repository.list_all():
-            if managed_job.job.status not in self._INTERRUPTED_STATUSES:
+        for candidate in self._repository.list_all():
+            if candidate.job.status not in self._INTERRUPTED_STATUSES:
                 continue
 
-            self._persist_change(
-                managed_job,
-                lambda job=managed_job.job: job.transition_to(
+            try:
+                updated = self._repository.transition(
+                    candidate.job.id,
                     JobStatus.FAILED,
                     failure_reason="interrupted_by_restart",
-                ),
-            )
-            recovered.append(managed_job)
+                )
+            except ValueError:
+                # The job may have changed state after list_all().
+                # Do not overwrite a concurrently completed or cancelled job.
+                continue
+
+            recovered.append(updated)
 
         return tuple(recovered)
